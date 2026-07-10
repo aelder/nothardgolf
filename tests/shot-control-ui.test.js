@@ -114,10 +114,16 @@ test("Fire sends the previewed strength and angle through the native input path"
   zoom.dispatchEvent(new browserWindow.Event("input", { bubbles: true }));
   assert.equal(requestedZoom, 0.35);
 
+  const strength = document.querySelector("#khg-strength-number");
+  strength.value = "50.001";
+  strength.dispatchEvent(new browserWindow.Event("input", { bubbles: true }));
+  document.querySelector("#khg-strength-up").click();
+  assert.equal(strength.value, "50.002");
+
   fire.click();
 
   assert.deepEqual(pointerDown, { x: 400, y: 300 });
   assert.ok(Math.abs(mouseUp.x - 400) < 1e-9);
-  assert.ok(Math.abs(mouseUp.y - 375) < 1e-9);
+  assert.ok(Math.abs(mouseUp.y - 375.003) < 1e-9);
   browserWindow.close();
 });

@@ -140,14 +140,19 @@
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
         <label for="khg-strength-range">Strength</label>
-        <div style="display:flex;align-items:center;gap:3px">
-          <input id="khg-strength-number" type="number" min="10.1" max="100" step="0.1" value="50.0"
-            style="width:60px;padding:4px 5px;border:1px solid #ffffff42;border-radius:6px;background:#071107;color:white;text-align:right">
+        <span style="font-size:10px;opacity:.65">0.001% steps</span>
+      </div>
+      <input id="khg-strength-range" type="range" min="10.001" max="100" step="0.001" value="50"
+        style="width:100%;margin:0 0 6px;accent-color:#65d67b">
+      <div style="display:grid;grid-template-columns:36px 1fr 36px;gap:6px;align-items:center;margin-bottom:12px">
+        <button id="khg-strength-down" type="button" title="Decrease strength by 0.001%" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">−</button>
+        <div style="display:flex;align-items:center;justify-content:center;gap:3px">
+          <input id="khg-strength-number" type="number" min="10.001" max="100" step="0.001" value="50.000"
+            style="width:78px;padding:5px;border:1px solid #ffffff42;border-radius:6px;background:#071107;color:white;text-align:right">
           <span>%</span>
         </div>
+        <button id="khg-strength-up" type="button" title="Increase strength by 0.001%" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">+</button>
       </div>
-      <input id="khg-strength-range" type="range" min="10.1" max="100" step="0.1" value="50"
-        style="width:100%;margin:0 0 12px;accent-color:#65d67b">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
         <label for="khg-zoom-range">Zoom</label>
         <span id="khg-zoom-value" style="font-variant-numeric:tabular-nums">1.00×</span>
@@ -192,6 +197,8 @@
       pathToggle: panel.querySelector("#khg-path-enabled"),
       strengthRange: panel.querySelector("#khg-strength-range"),
       strengthNumber: panel.querySelector("#khg-strength-number"),
+      strengthDown: panel.querySelector("#khg-strength-down"),
+      strengthUp: panel.querySelector("#khg-strength-up"),
       zoomRange: panel.querySelector("#khg-zoom-range"),
       zoomValue: panel.querySelector("#khg-zoom-value"),
       angleDial: panel.querySelector("#khg-angle-dial"),
@@ -224,6 +231,8 @@
     controls.strengthNumber.addEventListener("input", () =>
       setStrength(controls.strengthNumber.value),
     );
+    controls.strengthDown.addEventListener("click", () => setStrength(controls.power - 0.001));
+    controls.strengthUp.addEventListener("click", () => setStrength(controls.power + 0.001));
     controls.zoomRange.addEventListener("input", () => setZoom(controls.zoomRange.value));
     controls.angleNumber.addEventListener("input", () =>
       setAngle(controls.angleNumber.value),
@@ -274,9 +283,9 @@
   function setStrength(value) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
-    controls.power = Math.max(10.1, Math.min(100, parsed));
+    controls.power = Math.max(10.001, Math.min(100, parsed));
     controls.strengthRange.value = String(controls.power);
-    controls.strengthNumber.value = controls.power.toFixed(1);
+    controls.strengthNumber.value = controls.power.toFixed(3);
     renderControlTrajectory();
   }
 
@@ -313,7 +322,7 @@
       : physicsError
         ? "Physics failed to initialize"
         : readyToShoot
-          ? `${controls.power.toFixed(1)}% · ${controls.angle.toFixed(2)}°`
+          ? `${controls.power.toFixed(3)}% · ${controls.angle.toFixed(2)}°`
           : "Loading game state…";
     controls.status.dataset.map = lastLoadedMap || "";
     if (readyToShoot && !controls.initialPreviewRendered) {
