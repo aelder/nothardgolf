@@ -7,8 +7,8 @@ await globalThis.__KHGTrajectoryCore.ready;
 const {
   canBeginAim,
   constants,
+  controlledShot,
   createCourse,
-  precisionPointer,
   shotFromDrag,
   simulateShot,
 } = globalThis.__KHGTrajectoryCore;
@@ -28,19 +28,35 @@ test("aiming does not depend on the game's cosmetic cursor state", () => {
   );
 });
 
-test("precision mode scales mouse displacement without changing its angle", () => {
-  const point = precisionPointer({
-    anchorX: 400,
-    anchorY: 300,
-    pointerX: 200,
-    pointerY: 400,
+test("shot controls convert strength and angle to an exact native drag", () => {
+  const controlled = controlledShot({
+    strengthPercent: 50,
+    angleDegrees: 90,
+    ballX: 400,
+    ballY: 300,
+    viewportHeight: 672,
   });
 
-  assert.deepEqual(point, { x: 350, y: 325 });
-  assert.equal(
-    Math.hypot(point.x - 400, point.y - 300),
-    Math.hypot(200, 100) * 0.25,
-  );
+  assert.ok(Math.abs(controlled.pointerX - 400) < 1e-9);
+  assert.ok(Math.abs(controlled.pointerY - 375) < 1e-9);
+  assert.ok(Math.abs(controlled.vx) < 1e-9);
+  assert.ok(Math.abs(controlled.vy + 45 * Math.pow(0.5, 1.2)) < 1e-9);
+  assert.equal(controlled.power, 0.5);
+});
+
+test("shot controls preserve the game's reduced rough power", () => {
+  const controlled = controlledShot({
+    strengthPercent: 100,
+    angleDegrees: 0,
+    ballX: 400,
+    ballY: 300,
+    viewportHeight: 672,
+    inRough: true,
+  });
+
+  assert.equal(controlled.pointerX, 325);
+  assert.equal(controlled.pointerY, 300);
+  assert.equal(controlled.power, 0.6);
 });
 
 function mapWith(width, height, placements = []) {

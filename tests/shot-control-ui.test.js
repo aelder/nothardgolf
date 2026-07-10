@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Window } from "happy-dom";
+
+test("Fire sends the previewed strength and angle through the native input path", async () => {
+  const browserWindow = new Window({ url: "https://kindahardgolf.com/" });
+  const { document } = browserWindow;
+  Object.defineProperty(browserWindow, "innerHeight", { value: 672 });
+  Object.defineProperty(browserWindow, "innerWidth", { value: 900 });
+  const windowSetTimeout = browserWindow.setTimeout.bind(browserWindow);
+  browserWindow.setTimeout = (callback, delay, ...args) =>
+    windowSetTimeout(callback, Math.min(delay, 20), ...args);
+
+  globalThis.window = browserWindow;
+  globalThis.document = document;
+  globalThis.HTMLInputElement = browserWindow.HTMLInputElement;
+  globalThis.HTMLTextAreaElement = browserWindow.HTMLTextAreaElement;
+  globalThis.MouseEvent = browserWindow.MouseEvent;
+  globalThis.PointerEvent = browserWindow.PointerEvent;
+  globalThis.requestAnimationFrame = browserWindow.requestAnimationFrame.bind(browserWindow);
+  globalThis.cancelAnimationFrame = browserWindow.cancelAnimationFrame.bind(browserWindow);
+
+  const context = {
+    setTransform() {},
+    clearRect() {},
+    save() {},
+    restore() {},
+    setLineDash() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    arc() {},
+    fill() {},
+  };
+  Object.defineProperty(browserWindow.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    value: () => context,
+  });
+
+  const container = document.createElement("div");
+  container.id = "canvas-container";
+  const canvas = document.createElement("canvas");
+  canvas.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    right: 900,
+    bottom: 672,
+    width: 900,
+    height: 672,
+  });
+  container.appendChild(canvas);
+  document.body.appendChild(container);
+
+  let pointerDown = null;
+  let mouseUp = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    pointerDown = { x: event.clientX, y: event.clientY };
+  });
+  browserWindow.addEventListener("mouseup", (event) => {
+    mouseUp = { x: event.clientX, y: event.clientY };
+  });
+
+  const core = (await import("../src/trajectory-core.js?shot-control-ui")).default;
+  await core.ready;
+  browserWindow.__KHGTrajectoryCore = core;
+  browserWindow.__KHG_MAP_NUMBER__ = 1;
+  browserWindow.gameBall = {
+    Model: {
+      x: 400,
+      y: 300,
+      visible: true,
+      parent: { toGlobal: (point) => ({ x: point.x, y: point.y }) },
+    },
+  };
+  browserWindow.playCustomMap = () => {};
+  const map = {
+    layers: [
+      {
+        name: "terrain",
+        width: 20,
+        height: 20,
+        data: new Array(400).fill(0),
+      },
+    ],
+  };
+  browserWindow.fetch = async () => ({
+    ok: true,
+    status: 200,
+    clone() {
+      return this;
+    },
+    async json() {
+      return map;
+    },
+  });
+
+  await import("../src/trajectory-overlay.js?shot-control-ui");
+  document.dispatchEvent(new browserWindow.Event("DOMContentLoaded"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  const fire = document.querySelector("#khg-fire");
+  assert.ok(fire, "shot-control Fire button should be mounted");
+  assert.equal(fire.disabled, false);
+  fire.click();
+
+  assert.deepEqual(pointerDown, { x: 400, y: 300 });
+  assert.ok(Math.abs(mouseUp.x - 400) < 1e-9);
+  assert.ok(Math.abs(mouseUp.y - 375) < 1e-9);
+  browserWindow.close();
+});

@@ -9,7 +9,6 @@ const GRAVITY = 33;
 const DEFAULT_DAMPING = 0.4;
 const RESTITUTION = 0.86;
 const FIXED_DT = 1 / 180;
-const PRECISION_SENSITIVITY = 0.25;
 const IGNORED_TILES = [153, 154, 209];
 
 const TILE_TYPES = {
@@ -604,22 +603,43 @@ function shotFromDrag({
   };
 }
 
-function precisionPointer({
-  anchorX,
-  anchorY,
-  pointerX,
-  pointerY,
-  sensitivity = PRECISION_SENSITIVITY,
-}) {
-  const scale = clamp(sensitivity, 0.01, 1);
-  return {
-    x: anchorX + (pointerX - anchorX) * scale,
-    y: anchorY + (pointerY - anchorY) * scale,
-  };
-}
-
 function canBeginAim({ distance, hitRadius }) {
   return distance <= hitRadius;
+}
+
+function controlledShot({
+  strengthPercent,
+  angleDegrees,
+  ballX,
+  ballY,
+  viewportHeight,
+  inRough = false,
+}) {
+  const strength = clamp(strengthPercent, 0, 100) / 100;
+  const angle = ((angleDegrees % 360) + 360) % 360;
+  const radians = (angle * Math.PI) / 180;
+  const launchX = Math.cos(radians);
+  const launchY = -Math.sin(radians);
+  const viewportScale = viewportHeight / 672;
+  const maxDrag = 150 * viewportScale * (inRough ? 0.5 : 1);
+  const dragDistance = maxDrag * strength;
+  const pointerX = ballX - launchX * dragDistance;
+  const pointerY = ballY - launchY * dragDistance;
+  const shot = shotFromDrag({
+    ballX,
+    ballY,
+    pointerX,
+    pointerY,
+    viewportHeight,
+    inRough,
+  });
+  return {
+    ...shot,
+    strengthPercent: strength * 100,
+    angleDegrees: angle,
+    pointerX,
+    pointerY,
+  };
 }
 
 function simulateShot(initial, course, options = {}) {
@@ -698,14 +718,13 @@ const api = {
     DEFAULT_DAMPING,
     RESTITUTION,
     FIXED_DT,
-    PRECISION_SENSITIVITY,
     RAPIER_VERSION: "0.19.3",
   },
   createCourse,
   createMergedColliders,
   canBeginAim,
+  controlledShot,
   normalizeMapData,
-  precisionPointer,
   shotFromDrag,
   simulateShot,
 };

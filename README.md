@@ -12,13 +12,17 @@ The preview runs the same Rapier 2D release and physics configuration as the gam
 4. Select the repository folder.
 5. Open or reload `https://kindahardgolf.com/`.
 
-Drag the ball normally. Use the bottom-left button or press **T** to toggle the preview.
+Ordinary click-drag aiming still works. Press **T** or use the panel's **Path** checkbox to toggle the trajectory.
 
-## Precision aiming
+## Shot controls
 
-Hold **Shift** while dragging the ball to enter precision mode. Mouse movement is reduced to 25%, giving four times finer control over launch angle and power. Release the mouse while still holding Shift to take the precision-adjusted shot.
+The bottom-left **Shot Control** panel provides an alternative to dragging:
 
-The bottom-left indicator turns amber and displays `Precision: 25% (Shift)` while the mode is active. Releasing Shift returns to normal 1:1 control immediately.
+- Set **Strength** from 10.1–100% with the slider or numeric field. The lower bound matches the game's minimum launch threshold.
+- Rotate the circular **Angle** control. `0°` fires right, `90°` fires up, `180°` fires left, and `270°` fires down.
+- Use the angle number field for 0.01° precision or the −/+ buttons for 0.1° adjustments.
+- The trajectory recalculates immediately whenever either setting changes.
+- Press **FIRE** to send those exact settings through the game's native launch controls.
 
 ## Notes
 
