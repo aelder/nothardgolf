@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
-test("Fire sends the previewed strength and angle through the native input path", async () => {
+test("Fire preserves exact strength when the rendered ball is offset from the game aim origin", async () => {
   const browserWindow = new Window({ url: "https://kindahardgolf.com/" });
   const { document } = browserWindow;
   Object.defineProperty(browserWindow, "innerHeight", { value: 672 });
@@ -71,7 +71,7 @@ test("Fire sends the previewed strength and angle through the native input path"
       x: 400,
       y: 300,
       visible: true,
-      parent: { toGlobal: (point) => ({ x: point.x, y: point.y }) },
+      parent: { toGlobal: (point) => ({ x: point.x + 49.25, y: point.y + 35.75 }) },
     },
   };
   browserWindow.playCustomMap = () => {};
@@ -122,8 +122,8 @@ test("Fire sends the previewed strength and angle through the native input path"
 
   fire.click();
 
-  assert.deepEqual(pointerDown, { x: 400, y: 300 });
-  assert.ok(Math.abs(mouseUp.x - 400) < 1e-9);
-  assert.ok(Math.abs(mouseUp.y - 375.003) < 1e-9);
+  assert.deepEqual(pointerDown, { x: 449.25, y: 335.75 });
+  const triggeredStrength = (Math.hypot(450 - mouseUp.x, 336 - mouseUp.y) / 150) * 100;
+  assert.ok(Math.abs(triggeredStrength - 50.002) < 1e-9);
   browserWindow.close();
 });

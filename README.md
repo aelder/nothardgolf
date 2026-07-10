@@ -4,6 +4,8 @@ A small Chromium add-on that draws the predicted ball path while you drag to aim
 
 The preview runs the same Rapier 2D release and physics configuration as the game: launch power, 180 Hz fixed step, gravity, damping, the 15 px physics radius, CCD, friction, restitution, merged voxel terrain, ice, rough, water sensors, and convex slope colliders. White dashes show the ball center, the translucent tube shows the full physical diameter, yellow circles mark predicted bounces, and blue marks water entry.
 
+Shot power is measured from the game's exact canvas-center aim origin, independent of subpixel camera and sprite rounding.
+
 ## Install
 
 1. Open `brave://extensions`, `chrome://extensions`, or `edge://extensions`.

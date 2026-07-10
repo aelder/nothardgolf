@@ -5497,6 +5497,8 @@
         worldY: model.y,
         screenX: rect.left + globalPoint.x,
         screenY: rect.top + globalPoint.y,
+        aimX: rect.left + rect.width / 2,
+        aimY: rect.top + rect.height / 2,
         canvas,
         model,
         rect
@@ -5510,8 +5512,8 @@
       return core.controlledShot({
         strengthPercent: controls.power,
         angleDegrees: controls.angle,
-        ballX: ball.screenX,
-        ballY: ball.screenY,
+        ballX: ball.aimX,
+        ballY: ball.aimY,
         viewportHeight: window.innerHeight,
         inRough: course.isRoughAtWorld(ball.worldX, ball.worldY)
       });
@@ -5534,8 +5536,8 @@
       const ball = ballState();
       if (!ball) return;
       const shot = core.shotFromDrag({
-        ballX: ball.screenX,
-        ballY: ball.screenY,
+        ballX: ball.aimX,
+        ballY: ball.aimY,
         pointerX: clientX,
         pointerY: clientY,
         viewportHeight: window.innerHeight,
