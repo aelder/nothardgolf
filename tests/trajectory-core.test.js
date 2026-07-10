@@ -5,12 +5,28 @@ await import("../src/trajectory-core.js");
 await globalThis.__KHGTrajectoryCore.ready;
 
 const {
+  canBeginAim,
   constants,
   createCourse,
   precisionPointer,
   shotFromDrag,
   simulateShot,
 } = globalThis.__KHGTrajectoryCore;
+
+test("aiming does not depend on the game's cosmetic cursor state", () => {
+  assert.equal(
+    canBeginAim({ distance: 4, hitRadius: 28, ballCursor: "inherit" }),
+    true,
+  );
+  assert.equal(
+    canBeginAim({
+      distance: 4,
+      hitRadius: 28,
+      ballCursor: "url('cursors/mouse_default.png') 0 0, auto",
+    }),
+    true,
+  );
+});
 
 test("precision mode scales mouse displacement without changing its angle", () => {
   const point = precisionPointer({

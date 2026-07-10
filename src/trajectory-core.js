@@ -618,6 +618,10 @@ function precisionPointer({
   };
 }
 
+function canBeginAim({ distance, hitRadius }) {
+  return distance <= hitRadius;
+}
+
 function simulateShot(initial, course, options = {}) {
   const duration = options.duration ?? 10;
   const sampleEvery = options.sampleEvery ?? 5;
@@ -699,6 +703,7 @@ const api = {
   },
   createCourse,
   createMergedColliders,
+  canBeginAim,
   normalizeMapData,
   precisionPointer,
   shotFromDrag,

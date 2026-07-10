@@ -318,10 +318,15 @@
   function beginAim(clientX, clientY) {
     const ball = ballState();
     if (!ball) return;
-    const ballCursor = (capturedGameBall || window.gameBall)?.Ball?.cursor;
-    if (ballCursor && !ballCursor.includes("hand_open")) return;
     const hitRadius = Math.max(28, 36 * (window.innerHeight / 672));
-    if (Math.hypot(clientX - ball.screenX, clientY - ball.screenY) > hitRadius) return;
+    if (
+      !core.canBeginAim({
+        distance: Math.hypot(clientX - ball.screenX, clientY - ball.screenY),
+        hitRadius,
+      })
+    ) {
+      return;
+    }
     aiming = true;
     rawPointer = { x: clientX, y: clientY };
     if (enabled && course) scheduleRender(clientX, clientY);
