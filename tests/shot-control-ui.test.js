@@ -54,6 +54,7 @@ test("Fire sends the previewed strength and angle through the native input path"
 
   let pointerDown = null;
   let mouseUp = null;
+  let requestedZoom = null;
   canvas.addEventListener("pointerdown", (event) => {
     pointerDown = { x: event.clientX, y: event.clientY };
   });
@@ -74,6 +75,11 @@ test("Fire sends the previewed strength and angle through the native input path"
     },
   };
   browserWindow.playCustomMap = () => {};
+  browserWindow.gameplayUICallbacks = {
+    onZoomChange(value) {
+      requestedZoom = value;
+    },
+  };
   const map = {
     layers: [
       {
@@ -102,6 +108,12 @@ test("Fire sends the previewed strength and angle through the native input path"
   const fire = document.querySelector("#khg-fire");
   assert.ok(fire, "shot-control Fire button should be mounted");
   assert.equal(fire.disabled, false);
+
+  const zoom = document.querySelector("#khg-zoom-range");
+  zoom.value = "0.35";
+  zoom.dispatchEvent(new browserWindow.Event("input", { bubbles: true }));
+  assert.equal(requestedZoom, 0.35);
+
   fire.click();
 
   assert.deepEqual(pointerDown, { x: 400, y: 300 });

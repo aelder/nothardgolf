@@ -5263,6 +5263,8 @@
         bottom: "12px",
         zIndex: "9001",
         width: "232px",
+        maxHeight: "calc(100vh - 24px)",
+        overflowY: "auto",
         boxSizing: "border-box",
         padding: "13px",
         border: "1px solid rgba(255,255,255,.35)",
@@ -5291,6 +5293,15 @@
       </div>
       <input id="khg-strength-range" type="range" min="10.1" max="100" step="0.1" value="50"
         style="width:100%;margin:0 0 12px;accent-color:#65d67b">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
+        <label for="khg-zoom-range">Zoom</label>
+        <span id="khg-zoom-value" style="font-variant-numeric:tabular-nums">1.00\xD7</span>
+      </div>
+      <input id="khg-zoom-range" type="range" min="0.35" max="1" step="0.01" value="1"
+        style="width:100%;margin:0 0 3px;accent-color:#6bbcff">
+      <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-size:9px;opacity:.6">
+        <span>0.35\xD7 wide</span><span>1\xD7 close</span>
+      </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
         <span>Angle</span><span style="font-size:10px;opacity:.65">0\xB0 right \xB7 90\xB0 up</span>
       </div>
@@ -5320,10 +5331,13 @@
       controls = {
         power: 50,
         angle: 90,
+        zoom: 1,
         initialPreviewRendered: false,
         pathToggle: panel.querySelector("#khg-path-enabled"),
         strengthRange: panel.querySelector("#khg-strength-range"),
         strengthNumber: panel.querySelector("#khg-strength-number"),
+        zoomRange: panel.querySelector("#khg-zoom-range"),
+        zoomValue: panel.querySelector("#khg-zoom-value"),
         angleDial: panel.querySelector("#khg-angle-dial"),
         angleArm: panel.querySelector("#khg-angle-arm"),
         angleNumber: panel.querySelector("#khg-angle-number"),
@@ -5354,6 +5368,7 @@
         "input",
         () => setStrength(controls.strengthNumber.value)
       );
+      controls.zoomRange.addEventListener("input", () => setZoom(controls.zoomRange.value));
       controls.angleNumber.addEventListener(
         "input",
         () => setAngle(controls.angleNumber.value)
@@ -5393,6 +5408,10 @@
         event.preventDefault();
         setAngle(controls.angle + (event.key === "ArrowRight" ? 0.1 : -0.1));
       });
+      const storedZoom = Number(window.localStorage?.getItem("khg_default_zoom"));
+      controls.zoom = [1, 0.5, 0.35].includes(storedZoom) ? storedZoom : 1;
+      controls.zoomRange.value = String(controls.zoom);
+      controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}\xD7`;
     }
     function setStrength(value) {
       const parsed = Number(value);
@@ -5409,6 +5428,15 @@
       controls.angleNumber.value = controls.angle.toFixed(2);
       controls.angleDial.setAttribute("aria-valuenow", controls.angle.toFixed(2));
       controls.angleArm.style.transform = `rotate(${-controls.angle}deg)`;
+      renderControlTrajectory();
+    }
+    function setZoom(value) {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) return;
+      controls.zoom = Math.max(0.35, Math.min(1, parsed));
+      controls.zoomRange.value = String(controls.zoom);
+      controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}\xD7`;
+      window.gameplayUICallbacks?.onZoomChange?.(controls.zoom);
       renderControlTrajectory();
     }
     function updatePanelState(message) {
