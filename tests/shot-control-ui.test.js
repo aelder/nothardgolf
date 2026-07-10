@@ -108,6 +108,12 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
   const fire = document.querySelector("#khg-fire");
   assert.ok(fire, "shot-control Fire button should be mounted");
   assert.equal(fire.disabled, false);
+  assert.deepEqual(
+    [...document.querySelectorAll("[data-khg-control]")].map(
+      (section) => section.dataset.khgControl,
+    ),
+    ["strength", "angle", "zoom"],
+  );
 
   const zoom = document.querySelector("#khg-zoom-range");
   zoom.value = "0.35";
@@ -118,6 +124,19 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
   strength.value = "50.001";
   strength.dispatchEvent(new browserWindow.Event("input", { bubbles: true }));
   document.querySelector("#khg-strength-up").click();
+  assert.equal(strength.value, "50.002");
+
+  const wheelUp = new browserWindow.WheelEvent("wheel", {
+    bubbles: true,
+    cancelable: true,
+    deltaY: -100,
+  });
+  strength.dispatchEvent(wheelUp);
+  assert.equal(wheelUp.defaultPrevented, true);
+  assert.equal(strength.value, "50.012");
+  strength.dispatchEvent(
+    new browserWindow.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }),
+  );
   assert.equal(strength.value, "50.002");
 
   fire.click();

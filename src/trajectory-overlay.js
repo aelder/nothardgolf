@@ -117,75 +117,152 @@
       left: "12px",
       bottom: "12px",
       zIndex: "9001",
-      width: "232px",
+      width: "min(272px, calc(100vw - 24px))",
       maxHeight: "calc(100vh - 24px)",
       overflowY: "auto",
       boxSizing: "border-box",
-      padding: "13px",
       border: "1px solid rgba(255,255,255,.35)",
-      borderRadius: "16px",
+      borderRadius: "18px",
       color: "white",
-      background: "rgba(10,20,10,.92)",
+      background: "rgba(9,17,10,.96)",
       boxShadow: "0 8px 26px rgba(0,0,0,.45)",
-      font: "600 12px/1.3 system-ui, sans-serif",
+      font: "600 12px/1.35 system-ui, sans-serif",
       userSelect: "none",
       backdropFilter: "blur(8px)",
     });
     panel.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-        <strong style="font-size:15px">Shot Control</strong>
-        <label style="display:flex;align-items:center;gap:5px;font-size:11px;opacity:.85">
-          <input id="khg-path-enabled" type="checkbox" checked style="accent-color:#65d67b"> Path
+      <style>
+        #khg-shot-control-panel * { box-sizing: border-box; }
+        #khg-shot-control-panel .khg-header {
+          display: flex; align-items: center; justify-content: space-between; padding: 14px 15px 12px;
+          border-bottom: 1px solid rgba(255,255,255,.12);
+        }
+        #khg-shot-control-panel .khg-title { font-size: 16px; letter-spacing: -.2px; }
+        #khg-shot-control-panel .khg-path-toggle {
+          display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px;
+          background: rgba(255,255,255,.08); font-size: 11px; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-path-toggle input { margin: 0; accent-color: #65d67b; }
+        #khg-shot-control-panel .khg-content { padding: 0 15px 14px; }
+        #khg-shot-control-panel .khg-group { padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+        #khg-shot-control-panel .khg-section-heading {
+          display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 9px;
+        }
+        #khg-shot-control-panel .khg-section-title { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+        #khg-shot-control-panel .khg-section-title::before {
+          content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--khg-accent);
+          box-shadow: 0 0 8px color-mix(in srgb, var(--khg-accent) 65%, transparent);
+        }
+        #khg-shot-control-panel .khg-meta { color: rgba(255,255,255,.58); font-size: 10px; white-space: nowrap; }
+        #khg-shot-control-panel .khg-value-row {
+          display: grid; grid-template-columns: 40px minmax(0,1fr) 40px; gap: 8px; align-items: stretch;
+        }
+        #khg-shot-control-panel .khg-nudge {
+          min-height: 36px; border: 1px solid rgba(255,255,255,.12); border-radius: 9px;
+          background: rgba(255,255,255,.12); color: white; font: 800 16px system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-nudge:hover { background: rgba(255,255,255,.2); }
+        #khg-shot-control-panel .khg-nudge:active { transform: translateY(1px); }
+        #khg-shot-control-panel .khg-value {
+          display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0;
+          border: 1px solid color-mix(in srgb, var(--khg-accent) 55%, transparent); border-radius: 9px;
+          background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15);
+        }
+        #khg-shot-control-panel .khg-number {
+          width: 82px; padding: 7px 2px; border: 0; outline: 0; background: transparent; color: white;
+          font: 800 14px/1 system-ui,sans-serif; text-align: right; font-variant-numeric: tabular-nums;
+        }
+        #khg-shot-control-panel .khg-value:focus-within {
+          border-color: var(--khg-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--khg-accent) 24%, transparent);
+        }
+        #khg-shot-control-panel .khg-unit { min-width: 16px; color: rgba(255,255,255,.78); }
+        #khg-shot-control-panel .khg-hint { margin: 6px 0 9px; color: rgba(255,255,255,.56); font-size: 9.5px; text-align: center; }
+        #khg-shot-control-panel .khg-hint strong { color: rgba(255,255,255,.82); font-weight: 700; }
+        #khg-shot-control-panel .khg-range { width: 100%; margin: 0; accent-color: var(--khg-accent); cursor: pointer; }
+        #khg-shot-control-panel .khg-range-labels {
+          display: flex; justify-content: space-between; margin-top: 3px; color: rgba(255,255,255,.5); font-size: 9px;
+        }
+        #khg-shot-control-panel .khg-angle-dial {
+          position: relative; width: 126px; height: 126px; margin: 0 auto 10px; border: 2px solid #ffffff55;
+          border-radius: 50%; background: radial-gradient(circle,#18351d 0 12%,#071108 13% 100%);
+          cursor: crosshair; touch-action: none; box-shadow: inset 0 0 18px #0008, 0 0 0 1px #0008;
+        }
+        #khg-shot-control-panel .khg-bearing { position: absolute; font-size: 9px; color: rgba(255,255,255,.7); }
+        #khg-shot-control-panel .khg-bearing-n { top: 4px; left: 50%; transform: translateX(-50%); }
+        #khg-shot-control-panel .khg-bearing-e { right: 5px; top: 50%; transform: translateY(-50%); }
+        #khg-shot-control-panel .khg-bearing-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
+        #khg-shot-control-panel .khg-bearing-w { left: 5px; top: 50%; transform: translateY(-50%); }
+        #khg-shot-control-panel .khg-fire {
+          width: 100%; margin-top: 13px; padding: 11px; border: 0; border-radius: 11px; background: #f6a21a;
+          color: #201000; font: 850 14px system-ui,sans-serif; letter-spacing: .5px; cursor: pointer;
+          box-shadow: 0 3px 10px #0005;
+        }
+        #khg-shot-control-panel .khg-fire:hover { background: #ffb12b; }
+        #khg-shot-control-panel .khg-status {
+          margin-top: 7px; min-height: 14px; color: rgba(255,255,255,.64); text-align: center; font-size: 10px;
+        }
+      </style>
+      <header class="khg-header">
+        <strong class="khg-title">Shot Control</strong>
+        <label class="khg-path-toggle">
+          <input id="khg-path-enabled" type="checkbox" checked> Show path
         </label>
+      </header>
+      <div class="khg-content">
+        <section class="khg-group" data-khg-control="strength" style="--khg-accent:#65d67b">
+          <div class="khg-section-heading">
+            <label class="khg-section-title" for="khg-strength-number">Strength</label>
+            <span class="khg-meta">Launch power</span>
+          </div>
+          <div class="khg-value-row">
+            <button id="khg-strength-down" class="khg-nudge" type="button" title="Decrease strength by 0.001%" aria-label="Decrease strength by 0.001%">−</button>
+            <div class="khg-value">
+              <input id="khg-strength-number" class="khg-number" type="number" min="10.001" max="100" step="0.001" value="50.000" title="Scroll to adjust strength by 0.01%">
+              <span class="khg-unit">%</span>
+            </div>
+            <button id="khg-strength-up" class="khg-nudge" type="button" title="Increase strength by 0.001%" aria-label="Increase strength by 0.001%">+</button>
+          </div>
+          <p class="khg-hint"><strong>Scroll value ±0.01%</strong> · buttons ±0.001%</p>
+          <input id="khg-strength-range" class="khg-range" type="range" min="10.001" max="100" step="0.001" value="50" aria-label="Shot strength">
+          <div class="khg-range-labels"><span>10.001% min</span><span>100% max</span></div>
+        </section>
+
+        <section class="khg-group" data-khg-control="angle" style="--khg-accent:#ffd34d">
+          <div class="khg-section-heading">
+            <span class="khg-section-title">Angle</span>
+            <span class="khg-meta">0° right · 90° up</span>
+          </div>
+          <div id="khg-angle-dial" class="khg-angle-dial" role="slider" tabindex="0" aria-label="Shot angle" aria-valuemin="0" aria-valuemax="359.9" aria-valuenow="90">
+            <span class="khg-bearing khg-bearing-n">90°</span>
+            <span class="khg-bearing khg-bearing-e">0°</span>
+            <span class="khg-bearing khg-bearing-s">270°</span>
+            <span class="khg-bearing khg-bearing-w">180°</span>
+            <div id="khg-angle-arm" style="position:absolute;left:50%;top:50%;width:50px;height:3px;border-radius:3px;background:#ffd34d;transform-origin:0 50%;transform:rotate(-90deg);box-shadow:0 0 7px #ffd34daa"></div>
+            <div style="position:absolute;left:50%;top:50%;width:11px;height:11px;border-radius:50%;background:white;transform:translate(-50%,-50%);box-shadow:0 0 0 5px #65d67b24"></div>
+          </div>
+          <div class="khg-value-row">
+            <button id="khg-angle-down" class="khg-nudge" type="button" title="Decrease angle by 0.1°" aria-label="Decrease angle by 0.1°">−</button>
+            <div class="khg-value">
+              <input id="khg-angle-number" class="khg-number" type="number" min="0" max="359.99" step="0.01" value="90.00">
+              <span class="khg-unit">°</span>
+            </div>
+            <button id="khg-angle-up" class="khg-nudge" type="button" title="Increase angle by 0.1°" aria-label="Increase angle by 0.1°">+</button>
+          </div>
+          <p class="khg-hint">Dial to aim · buttons ±0.1° · arrow keys ±0.01°</p>
+        </section>
+
+        <section class="khg-group" data-khg-control="zoom" style="--khg-accent:#6bbcff">
+          <div class="khg-section-heading">
+            <label class="khg-section-title" for="khg-zoom-range">View</label>
+            <span id="khg-zoom-value" class="khg-meta" style="color:white;font-variant-numeric:tabular-nums">1.00× zoom</span>
+          </div>
+          <input id="khg-zoom-range" class="khg-range" type="range" min="0.35" max="1" step="0.01" value="1">
+          <div class="khg-range-labels"><span>Wide 0.35×</span><span>Close 1×</span></div>
+        </section>
+
+        <button id="khg-fire" class="khg-fire" type="button">FIRE SHOT</button>
+        <div id="khg-control-status" class="khg-status">Loading physics…</div>
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
-        <label for="khg-strength-range">Strength</label>
-        <span style="font-size:10px;opacity:.65">0.001% steps</span>
-      </div>
-      <input id="khg-strength-range" type="range" min="10.001" max="100" step="0.001" value="50"
-        style="width:100%;margin:0 0 6px;accent-color:#65d67b">
-      <div style="display:grid;grid-template-columns:36px 1fr 36px;gap:6px;align-items:center;margin-bottom:12px">
-        <button id="khg-strength-down" type="button" title="Decrease strength by 0.001%" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">−</button>
-        <div style="display:flex;align-items:center;justify-content:center;gap:3px">
-          <input id="khg-strength-number" type="number" min="10.001" max="100" step="0.001" value="50.000"
-            style="width:78px;padding:5px;border:1px solid #ffffff42;border-radius:6px;background:#071107;color:white;text-align:right">
-          <span>%</span>
-        </div>
-        <button id="khg-strength-up" type="button" title="Increase strength by 0.001%" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">+</button>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
-        <label for="khg-zoom-range">Zoom</label>
-        <span id="khg-zoom-value" style="font-variant-numeric:tabular-nums">1.00×</span>
-      </div>
-      <input id="khg-zoom-range" type="range" min="0.35" max="1" step="0.01" value="1"
-        style="width:100%;margin:0 0 3px;accent-color:#6bbcff">
-      <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-size:9px;opacity:.6">
-        <span>0.35× wide</span><span>1× close</span>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
-        <span>Angle</span><span style="font-size:10px;opacity:.65">0° right · 90° up</span>
-      </div>
-      <div id="khg-angle-dial" role="slider" tabindex="0" aria-label="Shot angle" aria-valuemin="0" aria-valuemax="359.9" aria-valuenow="90"
-        style="position:relative;width:118px;height:118px;margin:0 auto 9px;border:2px solid #ffffff55;border-radius:50%;background:radial-gradient(circle,#18351d 0 12%,#0a180d 13% 100%);cursor:crosshair;touch-action:none;box-shadow:inset 0 0 18px #0008">
-        <span style="position:absolute;top:3px;left:50%;transform:translateX(-50%);font-size:9px;opacity:.7">90°</span>
-        <span style="position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:9px;opacity:.7">0°</span>
-        <span style="position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:9px;opacity:.7">270°</span>
-        <span style="position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:9px;opacity:.7">180°</span>
-        <div id="khg-angle-arm" style="position:absolute;left:50%;top:50%;width:47px;height:3px;border-radius:3px;background:#ffd34d;transform-origin:0 50%;transform:rotate(-90deg);box-shadow:0 0 7px #ffd34daa"></div>
-        <div style="position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:50%;background:white;transform:translate(-50%,-50%)"></div>
-      </div>
-      <div style="display:grid;grid-template-columns:36px 1fr 36px;gap:6px;align-items:center;margin-bottom:11px">
-        <button id="khg-angle-down" type="button" title="Decrease angle by 0.1°" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">−</button>
-        <div style="display:flex;align-items:center;justify-content:center;gap:3px">
-          <input id="khg-angle-number" type="number" min="0" max="359.99" step="0.01" value="90.00"
-            style="width:72px;padding:5px;border:1px solid #ffffff42;border-radius:6px;background:#071107;color:white;text-align:right">
-          <span>°</span>
-        </div>
-        <button id="khg-angle-up" type="button" title="Increase angle by 0.1°" style="padding:6px;border:0;border-radius:7px;background:#ffffff1f;color:white;cursor:pointer">+</button>
-      </div>
-      <button id="khg-fire" type="button"
-        style="width:100%;padding:10px;border:0;border-radius:10px;background:#ef9f24;color:#201000;font:800 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 10px #0005">FIRE</button>
-      <div id="khg-control-status" style="margin-top:7px;min-height:14px;text-align:center;font-size:10px;opacity:.72">Loading physics…</div>
     `;
     document.documentElement.appendChild(panel);
 
@@ -230,6 +307,16 @@
     );
     controls.strengthNumber.addEventListener("input", () =>
       setStrength(controls.strengthNumber.value),
+    );
+    controls.strengthNumber.addEventListener(
+      "wheel",
+      (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.deltaY === 0) return;
+        setStrength(controls.power + (event.deltaY < 0 ? 0.01 : -0.01));
+      },
+      { passive: false },
     );
     controls.strengthDown.addEventListener("click", () => setStrength(controls.power - 0.001));
     controls.strengthUp.addEventListener("click", () => setStrength(controls.power + 0.001));
@@ -277,13 +364,14 @@
     const storedZoom = Number(window.localStorage?.getItem("khg_default_zoom"));
     controls.zoom = [1, 0.5, 0.35].includes(storedZoom) ? storedZoom : 1;
     controls.zoomRange.value = String(controls.zoom);
-    controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}×`;
+    controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}× zoom`;
   }
 
   function setStrength(value) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
-    controls.power = Math.max(10.001, Math.min(100, parsed));
+    const clamped = Math.max(10.001, Math.min(100, parsed));
+    controls.power = Math.round(clamped * 1000) / 1000;
     controls.strengthRange.value = String(controls.power);
     controls.strengthNumber.value = controls.power.toFixed(3);
     renderControlTrajectory();
@@ -304,7 +392,7 @@
     if (!Number.isFinite(parsed)) return;
     controls.zoom = Math.max(0.35, Math.min(1, parsed));
     controls.zoomRange.value = String(controls.zoom);
-    controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}×`;
+    controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}× zoom`;
     window.gameplayUICallbacks?.onZoomChange?.(controls.zoom);
     renderControlTrajectory();
   }
