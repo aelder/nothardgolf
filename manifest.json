@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Kinda Hard Golf Trajectory",
+  "version": "0.1.0",
+  "minimum_chrome_version": "111",
+  "description": "Shows a predicted ball path while aiming in Kinda Hard Golf.",
+  "content_scripts": [
+    {
+      "matches": ["https://kindahardgolf.com/*"],
+      "js": ["src/trajectory-core.js", "src/trajectory-overlay.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}

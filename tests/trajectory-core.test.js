@@ -1,0 +1,90 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  constants,
+  createCourse,
+  shotFromDrag,
+  simulateShot,
+} = require("../src/trajectory-core.js");
+
+function mapWith(width, height, placements = []) {
+  const data = new Array(width * height).fill(0);
+  for (const [x, y, id] of placements) data[y * width + x] = id;
+  return { layers: [{ name: "terrain", width, height, data }] };
+}
+
+test("maximum drag matches the game's 45 m/s launch speed", () => {
+  const shot = shotFromDrag({
+    ballX: 200,
+    ballY: 200,
+    pointerX: 50,
+    pointerY: 200,
+    viewportHeight: 672,
+  });
+
+  assert.equal(shot.power, 1);
+  assert.ok(Math.abs(shot.vx - 45) < 1e-9);
+  assert.ok(Math.abs(shot.vy) < 1e-9);
+});
+
+test("short drags do not produce a shot", () => {
+  const shot = shotFromDrag({
+    ballX: 100,
+    ballY: 100,
+    pointerX: 110,
+    pointerY: 100,
+    viewportHeight: 672,
+  });
+  assert.equal(shot.power, 0);
+  assert.equal(shot.vx, 0);
+});
+
+test("an unobstructed shot bends downward under gravity", () => {
+  const course = createCourse(mapWith(100, 100));
+  const result = simulateShot(
+    { x: 1600, y: 1600, vx: 10, vy: -18 },
+    course,
+    { duration: 0.8, sampleEvery: 5 },
+  );
+  const start = result.points[0];
+  const middle = result.points[Math.floor(result.points.length / 2)];
+  const end = result.points[result.points.length - 1];
+
+  assert.ok(middle.y < start.y, "the ball first travels upward");
+  assert.ok(end.y > middle.y, "gravity then bends the path downward");
+});
+
+test("solid terrain produces a bounce marker", () => {
+  const floor = [];
+  for (let x = 1; x < 19; x += 1) floor.push([x, 10, 1]);
+  const course = createCourse(mapWith(20, 20, floor));
+  const result = simulateShot(
+    { x: 10 * 32, y: 8 * 32, vx: 0, vy: 8 },
+    course,
+    { duration: 1.2, sampleEvery: 4 },
+  );
+
+  assert.ok(result.bounceCount > 0);
+  assert.ok(result.points.some((point) => point.bounce));
+});
+
+test("water ends the predicted path", () => {
+  const water = [];
+  for (let x = 5; x < 15; x += 1) water.push([x, 10, 176]);
+  const course = createCourse(mapWith(20, 20, water));
+  const result = simulateShot(
+    { x: 10 * 32, y: 8 * 32, vx: 0, vy: 10 },
+    course,
+    { duration: 2 },
+  );
+
+  assert.equal(result.reason, "water");
+  assert.equal(result.points[result.points.length - 1].water, true);
+});
+
+test("core constants stay aligned with the inspected game build", () => {
+  assert.equal(constants.GRAVITY, 33);
+  assert.equal(constants.DEFAULT_DAMPING, 0.4);
+  assert.equal(constants.RESTITUTION, 0.86);
+  assert.equal(constants.FIXED_DT, 1 / 180);
+});
