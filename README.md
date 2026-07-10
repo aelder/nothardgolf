@@ -1,12 +1,12 @@
 # Kinda Hard Golf Trajectory
 
-A small Chrome/Edge add-on that draws the predicted ball path while you drag to aim on [Kinda Hard Golf](https://kindahardgolf.com/).
+A small Chromium add-on that draws the predicted ball path while you drag to aim on [Kinda Hard Golf](https://kindahardgolf.com/). It works in Brave, Chrome, and Edge.
 
-The preview mirrors the game's current launch power, gravity, damping, ball size, restitution, tile size, solid terrain, ice, rough, water, and diagonal slopes. White dashes show the path, yellow dots mark predicted bounces, and blue marks a predicted water entry.
+The preview runs the same Rapier 2D release and physics configuration as the game: launch power, 180 Hz fixed step, gravity, damping, the 15 px physics radius, CCD, friction, restitution, merged voxel terrain, ice, rough, water sensors, and convex slope colliders. White dashes show the ball center, the translucent tube shows the full physical diameter, yellow circles mark predicted bounces, and blue marks water entry.
 
 ## Install
 
-1. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+1. Open `brave://extensions`, `chrome://extensions`, or `edge://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked**.
 4. Select the repository folder.
@@ -18,12 +18,15 @@ Drag the ball normally. Use the bottom-left button or press **T** to toggle the 
 
 - The predictor runs locally and does not send data anywhere.
 - It supports the daily map, fetched challenge/bonus maps, and custom maps opened through the game's custom-map player.
-- Birds move independently, so their future collisions are intentionally not predicted.
-- The game can change its physics or tile definitions. If that happens, the constants and tile sets in `src/trajectory-core.js` may need updating.
+- Birds move independently, so their future collisions are intentionally not predicted. Terrain and ball contacts use the real game physics.
+- The game can change its Rapier version, physics constants, or tile definitions. If that happens, `src/trajectory-core.js` and the pinned package version may need updating.
 - This is an unofficial visual aid. Consider the fairness rules of any leaderboard or competition before using it.
 
 ## Test
 
 ```sh
-node --test tests/trajectory-core.test.js
+npm install
+npm run check
 ```
+
+`npm run check` rebuilds `dist/trajectory.js` and runs the deterministic trajectory regression suite.

@@ -1,0 +1,17 @@
+{
+  "name": "nothardgolf",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/trajectory-entry.js --bundle --format=iife --platform=browser --target=chrome111 --outfile=dist/trajectory.js",
+    "test": "node --test tests/*.test.js",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@dimforge/rapier2d-compat": "0.19.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.6"
+  }
+}

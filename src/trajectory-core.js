@@ -1,52 +1,82 @@
-(function installTrajectoryCore(root, factory) {
-  const api = factory();
-  root.__KHGTrajectoryCore = api;
-  if (typeof module === "object" && module.exports) module.exports = api;
-})(typeof globalThis !== "undefined" ? globalThis : window, function createCore() {
-  "use strict";
+import RAPIER from "@dimforge/rapier2d-compat";
 
-  // Values mirrored from the game's current physics configuration.
-  const TILE_PX = 32;
-  const PX_PER_METER = 50;
-  const TILE_SIZE = TILE_PX / PX_PER_METER;
-  const BALL_RADIUS = 0.3;
-  const GRAVITY = 33;
-  const DEFAULT_DAMPING = 0.4;
-  const ROUGH_DAMPING = 4;
-  const RESTITUTION = 0.86;
-  const FIXED_DT = 1 / 180;
+const TILE_PX = 32;
+const PX_PER_METER = 50;
+const VOXEL_SIZE = TILE_PX / PX_PER_METER;
+const BALL_RADIUS = 0.3;
+const BALL_RADIUS_PX = BALL_RADIUS * PX_PER_METER;
+const GRAVITY = 33;
+const DEFAULT_DAMPING = 0.4;
+const RESTITUTION = 0.86;
+const FIXED_DT = 1 / 180;
+const IGNORED_TILES = [153, 154, 209];
 
-  const IGNORED_TILE_IDS = new Set([153, 154, 209]);
-  const BIRD_TILE_IDS = new Set([11, 12, 13, 14, 15, 16, 17, 18]);
-  const ROUGH_TILE_IDS = new Set([496, 497, 498, 499]);
-  const WATER_TILE_IDS = new Set([176]);
-  const ICE_TILE_IDS = new Set([103]);
-  const ASCENDING_SLOPE_IDS = new Set([169, 172, 273]);
-  const DESCENDING_SLOPE_IDS = new Set([173, 202, 274]);
-  const FORCED_SOLID_TILE_IDS = new Set([
-    174, 175, 205, 206, 207, 208, 236, 237, 238, 239, 240, 241,
-    269, 270, 271, 272, 302, 303,
-  ]);
+const TILE_TYPES = {
+  176: "water",
+  103: "ice",
+  496: "rough",
+  497: "rough",
+  498: "rough",
+  499: "rough",
+  11: "bird",
+  12: "bird",
+  13: "bird",
+  14: "bird",
+  15: "bird",
+  16: "bird",
+  17: "bird",
+  18: "bird",
+  169: "diagonal",
+  202: "reverse-diagonal",
+  170: "diagonal-adjacent",
+  203: "reverse-diagonal-adjacent",
+  172: "ground-slope-up",
+  173: "ground-slope-down",
+  205: "ground-slope-up-adjacent-empty",
+  238: "ground-slope-up-adjacent-filled",
+  206: "ground-slope-down-adjacent-empty",
+  239: "ground-slope-down-adjacent-filled",
+  174: "ground-slope-down-adjacent-filled-left",
+  175: "ground-slope-up-adjacent-filled-right",
+  207: "ground-slope-down-adjacent-isolated",
+  208: "ground-slope-up-adjacent-isolated",
+  236: "solid",
+  237: "solid",
+  240: "ground-ramp-ceiling-ramp-junction",
+  241: "ceiling-ramp-ground-ramp-junction",
+  269: "solid",
+  270: "solid",
+  271: "solid",
+  272: "solid",
+  273: "diagonal-adjacent",
+  274: "reverse-diagonal-adjacent",
+  302: "solid",
+  303: "solid",
+};
 
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
-  }
+const FORCED_SOLID_TILES = new Set([
+  205, 206, 174, 175, 207, 208, 240, 241, 269, 270, 271, 272, 302, 303,
+]);
 
-  function tileKey(x, y) {
-    return `${x},${y}`;
-  }
+let physicsInitialized = false;
+const ready = RAPIER.init().then(() => {
+  physicsInitialized = true;
+});
 
-  function normalizeMapData(mapData) {
-    if (!mapData) throw new Error("Missing map data");
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
 
-    if (Array.isArray(mapData.tiles) && mapData.width && mapData.height) {
-      return {
-        width: mapData.width,
-        height: mapData.height,
-        data: mapData.tiles,
-      };
-    }
+function normalizeMapData(mapData) {
+  if (!mapData) throw new Error("Missing map data");
 
+  let width;
+  let height;
+  let data;
+  if (Array.isArray(mapData.tiles) && mapData.width && mapData.height) {
+    ({ width, height } = mapData);
+    data = mapData.tiles;
+  } else {
     const layer = mapData.layers?.find(
       (candidate) =>
         candidate.name === "Tile Layer 1" || candidate.name === "terrain",
@@ -54,315 +84,609 @@
     if (!layer?.data || !layer.width || !layer.height) {
       throw new Error("Could not find the terrain tile layer");
     }
-
-    return { width: layer.width, height: layer.height, data: layer.data };
+    ({ width, height, data } = layer);
   }
 
-  function createCourse(mapData) {
-    const { width, height, data } = normalizeMapData(mapData);
-    const solid = new Set();
-    const ice = new Set();
-    const water = new Set();
-    const rough = new Set();
-    const slopes = [];
+  const tilemapData = [];
+  for (let y = 0; y < height; y += 1) {
+    tilemapData.push(data.slice(y * width, (y + 1) * width));
+  }
+  return { width, height, data, tilemapData };
+}
 
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const id = data[y * width + x] || 0;
-        if (!id || IGNORED_TILE_IDS.has(id) || BIRD_TILE_IDS.has(id)) continue;
+function baseTileType(tileId) {
+  return TILE_TYPES[tileId] || "solid";
+}
 
-        const key = tileKey(x, y);
-        if (WATER_TILE_IDS.has(id)) {
-          water.add(key);
-        } else if (ROUGH_TILE_IDS.has(id)) {
-          rough.add(key);
-        } else if (ICE_TILE_IDS.has(id)) {
-          ice.add(key);
-        } else if (ASCENDING_SLOPE_IDS.has(id)) {
-          slopes.push({ x, y, direction: "ascending" });
-        } else if (DESCENDING_SLOPE_IDS.has(id)) {
-          slopes.push({ x, y, direction: "descending" });
-        } else if (FORCED_SOLID_TILE_IDS.has(id) || id !== 0) {
-          solid.add(key);
-        }
+function createMergedColliders(
+  tilemapData,
+  width,
+  height,
+  includeSpecial = true,
+  excludedTiles = [],
+) {
+  const processed = Array.from({ length: height }, () =>
+    Array(width).fill(false),
+  );
+  const colliders = [];
+
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const tileId = tilemapData[y][x];
+      if (
+        processed[y][x] ||
+        tileId === 0 ||
+        excludedTiles.includes(tileId)
+      ) {
+        continue;
       }
-    }
 
-    // The game always adds a one-tile collider around the entire map, even
-    // when an edge tile happens to be empty in the JSON.
-    for (let x = 0; x < width; x += 1) {
-      solid.add(tileKey(x, 0));
-      solid.add(tileKey(x, height - 1));
-    }
-    for (let y = 0; y < height; y += 1) {
-      solid.add(tileKey(0, y));
-      solid.add(tileKey(width - 1, y));
-    }
+      let type = baseTileType(tileId);
+      if (FORCED_SOLID_TILES.has(tileId)) type = "solid";
+      if (!includeSpecial && type !== "solid") continue;
 
-    return {
-      width,
-      height,
-      solid,
-      ice,
-      water,
-      rough,
-      slopes,
-      has(set, x, y) {
-        return set.has(tileKey(x, y));
-      },
-      tileAtWorld(worldX, worldY) {
-        return {
-          x: Math.floor(worldX / TILE_PX),
-          y: Math.floor(worldY / TILE_PX),
-        };
-      },
-      isRoughAtWorld(worldX, worldY) {
-        const tile = this.tileAtWorld(worldX, worldY);
-        return this.has(this.rough, tile.x, tile.y);
-      },
-    };
-  }
+      const isBird = type === "bird";
+      let colliderWidth = 1;
+      while (
+        !isBird &&
+        x + colliderWidth < width &&
+        !processed[y][x + colliderWidth] &&
+        tilemapData[y][x + colliderWidth] !== 0 &&
+        !excludedTiles.includes(tilemapData[y][x + colliderWidth]) &&
+        baseTileType(tilemapData[y][x + colliderWidth]) === type
+      ) {
+        colliderWidth += 1;
+      }
 
-  function shotFromDrag({
-    ballX,
-    ballY,
-    pointerX,
-    pointerY,
-    viewportHeight,
-    inRough = false,
-  }) {
-    const dx = ballX - pointerX;
-    const dy = ballY - pointerY;
-    const distance = Math.hypot(dx, dy);
-    const viewportScale = viewportHeight / 672;
-    const normalMaxDrag = 150 * viewportScale;
-    const maxDrag = inRough ? normalMaxDrag * 0.5 : normalMaxDrag;
-    const minDrag = 15 * viewportScale;
-
-    if (distance <= minDrag) {
-      return { vx: 0, vy: 0, power: 0, distance, maxDrag };
-    }
-
-    const rawPower = clamp(distance, 0, maxDrag) / maxDrag;
-    const power = rawPower * (inRough ? 0.6 : 1);
-    const speed = 45 * Math.pow(power, 1.2);
-
-    return {
-      vx: (dx / distance) * speed,
-      vy: (dy / distance) * speed,
-      power,
-      distance,
-      maxDrag,
-    };
-  }
-
-  function circleAabbContact(x, y, radius, minX, minY, maxX, maxY) {
-    const nearestX = clamp(x, minX, maxX);
-    const nearestY = clamp(y, minY, maxY);
-    let nx = x - nearestX;
-    let ny = y - nearestY;
-    let distance = Math.hypot(nx, ny);
-
-    if (distance >= radius) return null;
-
-    if (distance < 1e-7) {
-      const edges = [
-        { distance: Math.abs(x - minX), nx: -1, ny: 0 },
-        { distance: Math.abs(maxX - x), nx: 1, ny: 0 },
-        { distance: Math.abs(y - minY), nx: 0, ny: -1 },
-        { distance: Math.abs(maxY - y), nx: 0, ny: 1 },
-      ];
-      edges.sort((a, b) => a.distance - b.distance);
-      return { nx: edges[0].nx, ny: edges[0].ny, penetration: radius };
-    }
-
-    nx /= distance;
-    ny /= distance;
-    return { nx, ny, penetration: radius - distance };
-  }
-
-  function circleSegmentContact(x, y, radius, slope) {
-    const x0 = slope.x * TILE_SIZE;
-    const y0 = slope.y * TILE_SIZE;
-    const x1 = x0 + TILE_SIZE;
-    const y1 = y0 + TILE_SIZE;
-    const ax = x0;
-    const ay = slope.direction === "ascending" ? y1 : y0;
-    const bx = x1;
-    const by = slope.direction === "ascending" ? y0 : y1;
-    const abx = bx - ax;
-    const aby = by - ay;
-    const lengthSquared = abx * abx + aby * aby;
-    const t = clamp(((x - ax) * abx + (y - ay) * aby) / lengthSquared, 0, 1);
-    const closestX = ax + abx * t;
-    const closestY = ay + aby * t;
-    let nx = x - closestX;
-    let ny = y - closestY;
-    const distance = Math.hypot(nx, ny);
-    const effectiveRadius = radius + 0.04;
-
-    if (distance >= effectiveRadius) return null;
-    if (distance < 1e-7) {
-      nx = -aby;
-      ny = abx;
-      const normalLength = Math.hypot(nx, ny);
-      nx /= normalLength;
-      ny /= normalLength;
-    } else {
-      nx /= distance;
-      ny /= distance;
-    }
-    return { nx, ny, penetration: effectiveRadius - distance };
-  }
-
-  function applyContact(state, contact, restitution, friction) {
-    state.x += contact.nx * (contact.penetration + 1e-4);
-    state.y += contact.ny * (contact.penetration + 1e-4);
-    const inwardSpeed = state.vx * contact.nx + state.vy * contact.ny;
-    if (inwardSpeed >= 0) return false;
-
-    state.vx -= (1 + restitution) * inwardSpeed * contact.nx;
-    state.vy -= (1 + restitution) * inwardSpeed * contact.ny;
-
-    const normalSpeed = state.vx * contact.nx + state.vy * contact.ny;
-    const tangentX = state.vx - normalSpeed * contact.nx;
-    const tangentY = state.vy - normalSpeed * contact.ny;
-    state.vx -= tangentX * friction;
-    state.vy -= tangentY * friction;
-    return true;
-  }
-
-  function resolveCollisions(state, course) {
-    let bounced = false;
-
-    for (let pass = 0; pass < 3; pass += 1) {
-      const centerTileX = Math.floor(state.x / TILE_SIZE);
-      const centerTileY = Math.floor(state.y / TILE_SIZE);
-      let deepest = null;
-      let deepestFriction = 0.02;
-
-      for (let ty = centerTileY - 1; ty <= centerTileY + 1; ty += 1) {
-        for (let tx = centerTileX - 1; tx <= centerTileX + 1; tx += 1) {
-          const isBoundary =
-            tx < 0 || ty < 0 || tx >= course.width || ty >= course.height;
-          const isSolid = isBoundary || course.has(course.solid, tx, ty);
-          const isIce = course.has(course.ice, tx, ty);
-          if (!isSolid && !isIce) continue;
-
-          const contact = circleAabbContact(
-            state.x,
-            state.y,
-            BALL_RADIUS,
-            tx * TILE_SIZE,
-            ty * TILE_SIZE,
-            (tx + 1) * TILE_SIZE,
-            (ty + 1) * TILE_SIZE,
-          );
-          if (contact && (!deepest || contact.penetration > deepest.penetration)) {
-            deepest = contact;
-            deepestFriction = isIce ? 0 : 0.02;
+      let colliderHeight = 1;
+      let canGrow = !isBird;
+      while (canGrow && y + colliderHeight < height) {
+        for (let offset = 0; offset < colliderWidth; offset += 1) {
+          const nextX = x + offset;
+          const nextY = y + colliderHeight;
+          const nextTile = tilemapData[nextY][nextX];
+          if (
+            processed[nextY][nextX] ||
+            nextTile === 0 ||
+            excludedTiles.includes(nextTile) ||
+            baseTileType(nextTile) !== type
+          ) {
+            canGrow = false;
+            break;
           }
         }
+        if (canGrow) colliderHeight += 1;
       }
 
-      for (const slope of course.slopes) {
-        if (
-          Math.abs(slope.x - centerTileX) > 1 ||
-          Math.abs(slope.y - centerTileY) > 1
-        ) {
-          continue;
-        }
-        const contact = circleSegmentContact(
-          state.x,
-          state.y,
-          BALL_RADIUS,
-          slope,
-        );
-        if (contact && (!deepest || contact.penetration > deepest.penetration)) {
-          deepest = contact;
-          deepestFriction = 0.02;
+      for (let dy = 0; dy < colliderHeight; dy += 1) {
+        for (let dx = 0; dx < colliderWidth; dx += 1) {
+          processed[y + dy][x + dx] = true;
         }
       }
-
-      if (!deepest) break;
-      bounced = applyContact(state, deepest, RESTITUTION, deepestFriction) || bounced;
+      colliders.push({
+        x,
+        y,
+        width: colliderWidth,
+        height: colliderHeight,
+        type,
+        tileId,
+      });
     }
-
-    return bounced;
   }
 
-  function simulateShot(initial, course, options = {}) {
-    const duration = options.duration ?? 5;
-    const sampleEvery = options.sampleEvery ?? 4;
-    const maxSteps = Math.ceil(duration / FIXED_DT);
-    const state = {
+  colliders.push({ x: 0, y: height - 1, width, height: 1, type: "solid" });
+  colliders.push({ x: 0, y: 0, width, height: 1, type: "solid" });
+  colliders.push({ x: 0, y: 0, width: 1, height, type: "solid" });
+  colliders.push({ x: width - 1, y: 0, width: 1, height, type: "solid" });
+  return colliders;
+}
+
+function createVoxelData(solidColliders, width, height) {
+  const occupied = Array.from({ length: height }, () => Array(width).fill(false));
+  const excludedShapes = new Set([169, 202, 172, 173, 238, 239]);
+
+  for (const collider of solidColliders) {
+    if (excludedShapes.has(collider.tileId)) continue;
+    for (let y = collider.y; y < collider.y + collider.height; y += 1) {
+      for (let x = collider.x; x < collider.x + collider.width; x += 1) {
+        if (x >= 0 && x < width && y >= 0 && y < height) occupied[y][x] = true;
+      }
+    }
+  }
+
+  const points = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (occupied[y][x]) points.push((x + 0.5) * VOXEL_SIZE, (y + 0.5) * VOXEL_SIZE);
+    }
+  }
+  return new Float32Array(points);
+}
+
+function collectSlopeRun(tilemapData, width, height, startX, startY, tileId) {
+  const ascending = tileId === 169 || tileId === 273 || tileId === 172;
+  const run = [];
+  const visited = new Set();
+  const collect = (x, y, dx, dy, prepend = false) => {
+    while (
+      x >= 0 &&
+      x < width &&
+      y >= 0 &&
+      y < height &&
+      tilemapData[y][x] === tileId &&
+      !visited.has(`${x},${y}`)
+    ) {
+      const tile = { x, y };
+      if (prepend) run.unshift(tile);
+      else run.push(tile);
+      visited.add(`${x},${y}`);
+      x += dx;
+      y += dy;
+    }
+  };
+  collect(startX, startY, 1, ascending ? -1 : 1);
+  collect(startX - 1, startY + (ascending ? 1 : -1), -1, ascending ? 1 : -1, true);
+  return run;
+}
+
+function createDiagonalPolygons(tilemapData, width, height) {
+  const processed = Array.from({ length: height }, () => Array(width).fill(false));
+  const polygons = [];
+
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const tileId = tilemapData[y][x];
+      if (
+        processed[y][x] ||
+        (tileId !== 169 && tileId !== 202 && tileId !== 273 && tileId !== 274)
+      ) {
+        continue;
+      }
+      const run = collectSlopeRun(tilemapData, width, height, x, y, tileId);
+      for (const tile of run) processed[tile.y][tile.x] = true;
+      if (!run.length) continue;
+
+      const ascending = tileId === 169 || tileId === 273;
+      const first = run[0];
+      const last = run[run.length - 1];
+      let startX;
+      let startY;
+      let endX;
+      let endY;
+      if (ascending) {
+        startX = first.x * TILE_PX;
+        startY = (first.y + 1) * TILE_PX;
+        endX = (last.x + 1) * TILE_PX;
+        endY = last.y * TILE_PX;
+      } else {
+        startX = first.x * TILE_PX;
+        startY = first.y * TILE_PX;
+        endX = (last.x + 1) * TILE_PX;
+        endY = (last.y + 1) * TILE_PX;
+      }
+
+      const dx = endX - startX;
+      const dy = endY - startY;
+      const length = Math.hypot(dx, dy);
+      const halfThickness = 4;
+      const normalX = (-dy / length) * halfThickness;
+      const normalY = (dx / length) * halfThickness;
+      let vertices = [
+        startX - normalX,
+        startY - normalY,
+        endX - normalX,
+        endY - normalY,
+        endX + normalX,
+        endY + normalY,
+        startX + normalX,
+        startY + normalY,
+      ];
+
+      if (ascending) {
+        vertices = vertices.map((value, index) => value - 4);
+      } else {
+        vertices = vertices.map((value, index) => value + (index % 2 === 0 ? 4 : -4));
+      }
+      polygons.push({ vertices, type: ascending ? "diagonal" : "reverse-diagonal" });
+    }
+  }
+  return polygons;
+}
+
+function createGroundSlopePolygons(tilemapData, width, height) {
+  const processed = Array.from({ length: height }, () => Array(width).fill(false));
+  const polygons = [];
+
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const tileId = tilemapData[y][x];
+      if (processed[y][x] || (tileId !== 172 && tileId !== 173)) continue;
+      const run = collectSlopeRun(tilemapData, width, height, x, y, tileId);
+      for (const tile of run) processed[tile.y][tile.x] = true;
+      if (!run.length) continue;
+
+      const first = run[0];
+      const last = run[run.length - 1];
+      let vertices;
+      if (tileId === 172) {
+        const startX = first.x * TILE_PX;
+        const startY = (first.y + 1) * TILE_PX;
+        const endX = (last.x + 1) * TILE_PX;
+        const endY = last.y * TILE_PX;
+        vertices = [
+          startX - 0.1,
+          startY - 1.1,
+          endX - 0.1,
+          endY - 0.1,
+          endX - 0.1,
+          endY + 7.9,
+          startX - 0.9,
+          startY + 0.1,
+        ];
+      } else {
+        const startX = first.x * TILE_PX;
+        const startY = first.y * TILE_PX;
+        const endX = (last.x + 1) * TILE_PX;
+        const endY = (last.y + 1) * TILE_PX;
+        vertices = [
+          startX + 0.1,
+          startY - 0.1,
+          endX + 0.1,
+          endY - 1.1,
+          endX - 0.9,
+          endY + 0.1,
+          startX + 0.1,
+          startY + 7.9,
+        ];
+      }
+      polygons.push({
+        vertices,
+        type: tileId === 172 ? "ground-slope-up" : "ground-slope-down",
+      });
+    }
+  }
+  return polygons;
+}
+
+class GamePhysics {
+  constructor(course) {
+    this.course = course;
+    this.world = new RAPIER.World({ x: 0, y: GRAVITY });
+    this.world.integrationParameters.dt = FIXED_DT;
+    this.eventQueue = new RAPIER.EventQueue(true);
+    this.colliderTypes = new Map();
+    this.grounded = false;
+    this.loadMapColliders();
+    this.createBall();
+  }
+
+  createCollider(description, body, type) {
+    const collider = this.world.createCollider(description, body);
+    this.colliderTypes.set(collider.handle, type);
+    return collider;
+  }
+
+  loadMapColliders() {
+    const { width, height, tilemapData, mergedColliders } = this.course;
+    const byType = {};
+    for (const collider of mergedColliders) {
+      (byType[collider.type] ||= []).push(collider);
+    }
+
+    if (byType.solid) {
+      const points = createVoxelData(byType.solid, width, height);
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      const description = RAPIER.ColliderDesc.voxels(points, {
+        x: VOXEL_SIZE,
+        y: VOXEL_SIZE,
+      })
+        .setContactForceEventThreshold(1e6)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      this.createCollider(description, body, "solid");
+    }
+
+    if (byType.ice) {
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      for (const collider of byType.ice) {
+        const halfWidth = (collider.width * TILE_PX + 0.08) / 2 / PX_PER_METER;
+        const halfHeight = (collider.height * TILE_PX + 0.08) / 2 / PX_PER_METER;
+        const centerX =
+          (collider.x * TILE_PX + (collider.width * TILE_PX) / 2) / PX_PER_METER;
+        const centerY =
+          (collider.y * TILE_PX + (collider.height * TILE_PX) / 2) / PX_PER_METER;
+        const description = RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight)
+          .setTranslation(centerX, centerY)
+          .setFriction(0)
+          .setContactForceEventThreshold(1e6)
+          .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+        this.createCollider(description, body, "ice");
+      }
+    }
+
+    for (const collider of byType.water || []) {
+      const halfWidth = (collider.width * TILE_PX + 0.08) / 2 / PX_PER_METER;
+      const halfHeight = (collider.height * TILE_PX + 0.08) / 2 / PX_PER_METER;
+      const centerX =
+        (collider.x * TILE_PX + (collider.width * TILE_PX) / 2) / PX_PER_METER;
+      const centerY =
+        (collider.y * TILE_PX + (collider.height * TILE_PX) / 2) / PX_PER_METER;
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      const description = RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight)
+        .setTranslation(centerX, centerY)
+        .setSensor(true)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      this.createCollider(description, body, "water");
+    }
+
+    for (const collider of byType.rough || []) {
+      const halfWidth =
+        (collider.width * TILE_PX - 16 + 0.08) / 2 / PX_PER_METER;
+      const halfHeight =
+        (collider.height * TILE_PX * 0.6 + 0.08) / 2 / PX_PER_METER;
+      const centerX =
+        (collider.x * TILE_PX + (collider.width * TILE_PX) / 2) / PX_PER_METER;
+      const centerY =
+        (collider.y * TILE_PX + (collider.height * TILE_PX) / 2) /
+          PX_PER_METER +
+        (0.4 * collider.height * TILE_PX) / 2 / PX_PER_METER;
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      const description = RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight)
+        .setTranslation(centerX, centerY)
+        .setSensor(true)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      this.createCollider(description, body, "rough");
+    }
+
+    const polygons = [
+      ...createDiagonalPolygons(tilemapData, width, height),
+      ...createGroundSlopePolygons(tilemapData, width, height),
+    ];
+    for (const polygon of polygons) {
+      const vertices = new Float32Array(
+        polygon.vertices.map((value) => value / PX_PER_METER),
+      );
+      const description = RAPIER.ColliderDesc.convexHull(vertices)
+        ?.setContactForceEventThreshold(1e6)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      if (!description) continue;
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      this.createCollider(description, body, polygon.type);
+    }
+  }
+
+  createBall() {
+    const bodyDescription = RAPIER.RigidBodyDesc.dynamic()
+      .setLinearDamping(DEFAULT_DAMPING)
+      .setAngularDamping(15)
+      .setCanSleep(false)
+      .setCcdEnabled(true);
+    this.ball = this.world.createRigidBody(bodyDescription);
+    const colliderDescription = RAPIER.ColliderDesc.ball(BALL_RADIUS)
+      .setRestitution(RESTITUTION)
+      .setFriction(0.1)
+      .setContactForceEventThreshold(1e6);
+    this.world.createCollider(colliderDescription, this.ball);
+  }
+
+  reset(initial) {
+    const position = {
       x: initial.x / PX_PER_METER,
       y: initial.y / PX_PER_METER,
-      vx: initial.vx,
-      vy: initial.vy,
     };
-    const points = [{ x: initial.x, y: initial.y, bounce: false }];
-    let bounceCount = 0;
-    let reason = "duration";
+    this.grounded = false;
+    this.ball.setTranslation(position, true);
+    this.ball.setLinvel({ x: 0, y: 0 }, true);
+    this.ball.setAngvel(0, true);
+    this.ball.setLinearDamping(DEFAULT_DAMPING);
+    this.ball.collider(0)?.setRestitution(RESTITUTION);
+    for (let index = 0; index < 5; index += 1) {
+      this.world.step(this.eventQueue);
+      this.eventQueue.drainCollisionEvents(() => {});
+    }
+    this.ball.setTranslation(position, true);
+    this.ball.setLinvel({ x: initial.vx, y: initial.vy }, true);
+    this.ball.setAngvel(0, true);
+  }
 
-    for (let step = 1; step <= maxSteps; step += 1) {
-      const tileX = Math.floor(state.x / TILE_SIZE);
-      const tileY = Math.floor(state.y / TILE_SIZE);
-      const inRough = course.has(course.rough, tileX, tileY);
-      const damping = inRough ? ROUGH_DAMPING : DEFAULT_DAMPING;
-      const dampingFactor = 1 / (1 + damping * FIXED_DT);
+  isSlowBall() {
+    const velocity = this.ball.linvel();
+    const speed = Math.hypot(velocity.x, velocity.y);
+    this.ball.setLinearDamping(
+      speed < 0.8 && speed > 0.1 ? 0.1 : DEFAULT_DAMPING,
+    );
+    return speed < 0.5 && this.grounded;
+  }
 
-      state.vy += GRAVITY * FIXED_DT;
-      state.vx *= dampingFactor;
-      state.vy *= dampingFactor;
-      state.x += state.vx * FIXED_DT;
-      state.y += state.vy * FIXED_DT;
+  updateGrounded() {
+    this.grounded = false;
+    const ballCollider = this.ball.collider(0);
+    if (!ballCollider) return;
+    this.world.narrowPhase.contactPairsWith(ballCollider.handle, (otherHandle) => {
+      const type = this.colliderTypes.get(otherHandle);
+      if (type !== "solid" && type !== "ice") return;
+      const otherCollider = this.world.getCollider(otherHandle);
+      this.world.contactPair(ballCollider, otherCollider, (manifold) => {
+        if (manifold.numContacts() > 0 && Math.abs(manifold.normal().y) > 0.5) {
+          this.grounded = true;
+        }
+      });
+    });
+  }
 
-      const bounced = resolveCollisions(state, course);
-      if (bounced) bounceCount += 1;
+  step(inWater, inRough) {
+    const velocity = this.ball.linvel();
+    if (inWater) {
+      this.ball.applyImpulse({ x: -0.13 * velocity.x, y: -0.13 * velocity.y }, true);
+    }
+    const slow = this.isSlowBall();
+    const roughActivated = slow && inRough;
+    if (inRough && !roughActivated && !slow) {
+      this.ball.applyImpulse({ x: -0.2 * velocity.x, y: -0.2 * velocity.y }, true);
+    }
+    this.ball.setLinearDamping(inWater ? 2 : inRough && !roughActivated ? 4 : DEFAULT_DAMPING);
+    this.ball.collider(0)?.setRestitution(
+      inRough && !roughActivated ? 0.3 : RESTITUTION,
+    );
 
-      const nextTileX = Math.floor(state.x / TILE_SIZE);
-      const nextTileY = Math.floor(state.y / TILE_SIZE);
-      const inWater = course.has(course.water, nextTileX, nextTileY);
+    this.world.step(this.eventQueue);
+    let waterStarted = false;
+    let roughStarted = false;
+    this.eventQueue.drainCollisionEvents((first, second, started) => {
+      const firstCollider = this.world.getCollider(first);
+      const secondCollider = this.world.getCollider(second);
+      const firstParent = firstCollider.parent();
+      const secondParent = secondCollider.parent();
+      if (firstParent !== this.ball && secondParent !== this.ball) return;
+      const otherHandle = firstParent === this.ball ? second : first;
+      const otherCollider = firstParent === this.ball ? secondCollider : firstCollider;
+      if (!otherCollider.isSensor() || !started) return;
+      const type = this.colliderTypes.get(otherHandle);
+      if (type === "water") waterStarted = true;
+      if (type === "rough") roughStarted = true;
+    });
+    this.updateGrounded();
+    return { waterStarted, roughStarted };
+  }
+}
 
-      if (step % sampleEvery === 0 || bounced || inWater) {
-        points.push({
-          x: state.x * PX_PER_METER,
-          y: state.y * PX_PER_METER,
-          bounce: bounced,
-          water: inWater,
-        });
-      }
+function createCourse(mapData) {
+  if (!physicsInitialized) {
+    throw new Error("Trajectory physics is not initialized; await core.ready first");
+  }
+  const normalized = normalizeMapData(mapData);
+  return {
+    ...normalized,
+    mergedColliders: createMergedColliders(
+      normalized.tilemapData,
+      normalized.width,
+      normalized.height,
+      true,
+      IGNORED_TILES,
+    ),
+    simulator: null,
+    isRoughAtWorld(worldX, worldY) {
+      const x = Math.floor(worldX / TILE_PX);
+      const y = Math.floor(worldY / TILE_PX);
+      return TILE_TYPES[this.tilemapData[y]?.[x]] === "rough";
+    },
+  };
+}
 
-      if (inWater) {
-        reason = "water";
-        break;
-      }
+function shotFromDrag({
+  ballX,
+  ballY,
+  pointerX,
+  pointerY,
+  viewportHeight,
+  inRough = false,
+}) {
+  const dx = ballX - pointerX;
+  const dy = ballY - pointerY;
+  const distance = Math.hypot(dx, dy);
+  const viewportScale = viewportHeight / 672;
+  const normalMaxDrag = 150 * viewportScale;
+  const maxDrag = inRough ? normalMaxDrag * 0.5 : normalMaxDrag;
+  const minDrag = 15 * viewportScale;
+  if (distance <= minDrag) {
+    return { vx: 0, vy: 0, power: 0, distance, maxDrag };
+  }
 
-      const speed = Math.hypot(state.vx, state.vy);
-      if (step > 45 && speed < 0.45 && bounced) {
+  const rawPower = clamp(distance, 0, maxDrag) / maxDrag;
+  const power = rawPower * (inRough ? 0.6 : 1);
+  const speed = 45 * Math.pow(power, 1.2);
+  return {
+    vx: (dx / distance) * speed,
+    vy: (dy / distance) * speed,
+    power,
+    distance,
+    maxDrag,
+  };
+}
+
+function simulateShot(initial, course, options = {}) {
+  const duration = options.duration ?? 10;
+  const sampleEvery = options.sampleEvery ?? 5;
+  const maxSteps = Math.min(9000, Math.ceil(duration / FIXED_DT));
+  const simulator = course.simulator || (course.simulator = new GamePhysics(course));
+  simulator.reset(initial);
+
+  const points = [{ x: initial.x, y: initial.y, bounce: false }];
+  let previousVelocity = { x: initial.vx, y: initial.vy };
+  let inWater = false;
+  let inRough = false;
+  let pendingBounce = false;
+  let pendingWater = false;
+  let bounceCount = 0;
+  let settledFrames = 0;
+  let reason = "duration";
+
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const events = simulator.step(inWater, inRough);
+    inWater = events.waterStarted;
+    inRough = events.roughStarted;
+    const velocity = simulator.ball.linvel();
+    const previousSpeed = Math.hypot(previousVelocity.x, previousVelocity.y);
+    const directionDot =
+      velocity.x * previousVelocity.x + velocity.y * previousVelocity.y;
+    if (directionDot < 0 && previousSpeed > 1.5) {
+      pendingBounce = true;
+      bounceCount += 1;
+    }
+    previousVelocity = { x: velocity.x, y: velocity.y };
+    if (events.waterStarted) pendingWater = true;
+
+    if (step % sampleEvery === 0 || pendingBounce || pendingWater) {
+      const position = simulator.ball.translation();
+      points.push({
+        x: position.x * PX_PER_METER,
+        y: position.y * PX_PER_METER,
+        bounce: pendingBounce,
+        water: pendingWater,
+      });
+      pendingBounce = false;
+      pendingWater = false;
+    }
+
+    if (events.waterStarted && options.stopAtWater !== false) {
+      reason = "water";
+      break;
+    }
+
+    const speed = Math.hypot(velocity.x, velocity.y);
+    if (speed < 0.5 && simulator.grounded) {
+      settledFrames += 1;
+      if (settledFrames >= 5) {
         reason = "stopped";
         break;
       }
+    } else {
+      settledFrames = 0;
     }
-
-    return { points, bounceCount, reason };
   }
 
-  return {
-    constants: {
-      TILE_PX,
-      PX_PER_METER,
-      TILE_SIZE,
-      BALL_RADIUS,
-      GRAVITY,
-      DEFAULT_DAMPING,
-      RESTITUTION,
-      FIXED_DT,
-    },
-    createCourse,
-    normalizeMapData,
-    shotFromDrag,
-    simulateShot,
-  };
-});
+  return { points, bounceCount, reason };
+}
+
+const api = {
+  ready,
+  constants: {
+    TILE_PX,
+    PX_PER_METER,
+    VOXEL_SIZE,
+    BALL_RADIUS,
+    BALL_RADIUS_PX,
+    GRAVITY,
+    DEFAULT_DAMPING,
+    RESTITUTION,
+    FIXED_DT,
+    RAPIER_VERSION: "0.19.3",
+  },
+  createCourse,
+  createMergedColliders,
+  normalizeMapData,
+  shotFromDrag,
+  simulateShot,
+};
+
+globalThis.__KHGTrajectoryCore = api;
+export default api;

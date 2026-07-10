@@ -33,8 +33,33 @@
   let pointer = null;
   let animationFrame = 0;
   let lastLoadedMap = null;
+  let physicsReady = false;
+  let physicsError = null;
+  let pendingMap = null;
+
+  core.ready
+    .then(() => {
+      physicsReady = true;
+      if (pendingMap) {
+        const { mapData, label } = pendingMap;
+        pendingMap = null;
+        acceptMapData(mapData, label);
+      }
+      updateStatus();
+    })
+    .catch((error) => {
+      physicsError = error;
+      console.error("[KHG Trajectory] Rapier failed to initialize", error);
+      updateStatus();
+    });
 
   function acceptMapData(mapData, label = "course") {
+    if (!physicsReady) {
+      pendingMap = { mapData, label };
+      lastLoadedMap = label;
+      updateStatus();
+      return;
+    }
     try {
       course = core.createCourse(mapData);
       lastLoadedMap = label;
@@ -115,11 +140,13 @@
 
   function updateStatus() {
     if (!status) return;
-    status.textContent = enabled
-      ? course
-        ? "Trajectory: ON"
-        : "Trajectory: loading…"
-      : "Trajectory: OFF";
+    status.textContent = !enabled
+      ? "Trajectory: OFF"
+      : physicsError
+        ? "Trajectory: physics error"
+        : course
+          ? "Trajectory: ON"
+          : "Trajectory: loading physics…";
     status.style.opacity = enabled ? "1" : ".65";
     status.dataset.map = lastLoadedMap || "";
   }
@@ -197,7 +224,7 @@
     const result = core.simulateShot(
       { x: ball.worldX, y: ball.worldY, vx: shot.vx, vy: shot.vy },
       course,
-      { duration: 5, sampleEvery: 5 },
+      { duration: 10, sampleEvery: 5 },
     );
     const screenPoints = result.points.map((point) => ({
       ...worldToScreen(point, ball),
@@ -209,6 +236,28 @@
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
+
+    // Render the physical footprint as well as the center line. The game uses
+    // a 0.3m (15px) Rapier circle, so this translucent tube shows whether the
+    // actual ball body clears an obstacle rather than implying a point mass.
+    const radiusPoint = worldToScreen(
+      { x: ball.worldX + core.constants.BALL_RADIUS_PX, y: ball.worldY },
+      ball,
+    );
+    const physicalRadius = Math.max(
+      1,
+      Math.hypot(radiusPoint.x - ball.screenX, radiusPoint.y - ball.screenY),
+    );
+    context.setLineDash([]);
+    context.lineWidth = physicalRadius * 2;
+    context.strokeStyle = "rgba(255, 255, 255, .12)";
+    context.beginPath();
+    context.moveTo(screenPoints[0].x, screenPoints[0].y);
+    for (let index = 1; index < screenPoints.length; index += 1) {
+      context.lineTo(screenPoints[index].x, screenPoints[index].y);
+    }
+    context.stroke();
+
     context.setLineDash([5, 8]);
     context.lineWidth = 5;
     context.strokeStyle = "rgba(0, 0, 0, .42)";
@@ -232,17 +281,19 @@
     for (const point of screenPoints) {
       if (!point.bounce && !point.water) continue;
       context.beginPath();
-      context.arc(point.x, point.y, point.water ? 6 : 4, 0, Math.PI * 2);
-      context.fillStyle = point.water ? "#55cfff" : "#ffd34d";
+      context.arc(point.x, point.y, physicalRadius, 0, Math.PI * 2);
+      context.fillStyle = point.water
+        ? "rgba(85, 207, 255, .22)"
+        : "rgba(255, 211, 77, .18)";
       context.fill();
-      context.lineWidth = 1.5;
-      context.strokeStyle = "rgba(0,0,0,.65)";
+      context.lineWidth = 2;
+      context.strokeStyle = point.water ? "#55cfff" : "#ffd34d";
       context.stroke();
     }
 
     const end = screenPoints[screenPoints.length - 1];
     context.beginPath();
-    context.arc(end.x, end.y, 7, 0, Math.PI * 2);
+    context.arc(end.x, end.y, physicalRadius, 0, Math.PI * 2);
     context.fillStyle = "rgba(255,255,255,.25)";
     context.fill();
     context.lineWidth = 2;

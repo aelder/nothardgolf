@@ -1,11 +1,15 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
+import test from "node:test";
+import assert from "node:assert/strict";
+
+await import("../src/trajectory-core.js");
+await globalThis.__KHGTrajectoryCore.ready;
+
 const {
   constants,
   createCourse,
   shotFromDrag,
   simulateShot,
-} = require("../src/trajectory-core.js");
+} = globalThis.__KHGTrajectoryCore;
 
 function mapWith(width, height, placements = []) {
   const data = new Array(width * height).fill(0);
@@ -87,4 +91,21 @@ test("core constants stay aligned with the inspected game build", () => {
   assert.equal(constants.DEFAULT_DAMPING, 0.4);
   assert.equal(constants.RESTITUTION, 0.86);
   assert.equal(constants.FIXED_DT, 1 / 180);
+});
+
+test("matches the game's radius-aware Rapier floor contact", () => {
+  const floor = [];
+  for (let x = 1; x < 19; x += 1) floor.push([x, 10, 1]);
+  const course = createCourse(mapWith(20, 20, floor));
+  const result = simulateShot(
+    { x: 10 * 32, y: 7 * 32, vx: 0, vy: 0 },
+    course,
+    { duration: 0.5, sampleEvery: 1 },
+  );
+
+  // Reference samples from the game's Rapier 0.19.3 world. The floor begins
+  // at y=320px and the 15px physics radius keeps the center above that edge.
+  assert.ok(Math.abs(result.points[60].y - 304.30794) < 0.02);
+  assert.ok(Math.abs(result.points[80].y - 292.25693) < 0.02);
+  assert.ok(Math.abs(result.points[90].y - 293.9579) < 0.02);
 });
