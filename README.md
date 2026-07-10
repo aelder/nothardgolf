@@ -21,9 +21,10 @@ Ordinary click-drag aiming still works. Press **T** or use the panel's **Path** 
 The bottom-left **Shot Control** panel provides an alternative to dragging:
 
 - Set **Strength** from 10.001–100%. Hover over the percentage field and use the mouse wheel for 0.01% adjustments, or click −/+ for finer 0.001% steps. The slider and direct numeric entry remain available for larger changes.
-- Set **Zoom** from 0.35×–1×. This calls the game's own camera zoom hook, so the map and predicted path remain aligned.
 - Rotate the circular **Angle** control. `0°` fires right, `90°` fires up, `180°` fires left, and `270°` fires down.
 - Use the angle number field for 0.01° precision or the −/+ buttons for 0.1° adjustments.
+- Set **Zoom** from 0.35×–1×. This calls the game's own camera zoom hook, so the map and predicted path remain aligned.
+- Press **Save Shot** to store the current strength, angle, zoom, map, and starting position in the browser. Choose any saved shot and press **Load** to restore its controls and recalculate the path without firing.
 - The trajectory recalculates immediately whenever either setting changes.
 - Press **FIRE** to send those exact settings through the game's native launch controls.
 

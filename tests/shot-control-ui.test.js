@@ -112,7 +112,7 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
     [...document.querySelectorAll("[data-khg-control]")].map(
       (section) => section.dataset.khgControl,
     ),
-    ["strength", "angle", "zoom"],
+    ["strength", "angle", "zoom", "saved"],
   );
 
   const zoom = document.querySelector("#khg-zoom-range");
@@ -126,6 +126,23 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
   document.querySelector("#khg-strength-up").click();
   assert.equal(strength.value, "50.002");
 
+  document.querySelector("#khg-save-shot").click();
+  const savedShots = JSON.parse(
+    browserWindow.localStorage.getItem("khg_trajectory_saved_shots_v1"),
+  );
+  assert.equal(savedShots.length, 1);
+  assert.deepEqual(
+    {
+      number: savedShots[0].number,
+      strength: savedShots[0].strength,
+      angle: savedShots[0].angle,
+      zoom: savedShots[0].zoom,
+      worldX: savedShots[0].worldX,
+      worldY: savedShots[0].worldY,
+    },
+    { number: 1, strength: 50.002, angle: 90, zoom: 0.35, worldX: 400, worldY: 300 },
+  );
+
   const wheelUp = new browserWindow.WheelEvent("wheel", {
     bubbles: true,
     cancelable: true,
@@ -138,6 +155,12 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
     new browserWindow.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }),
   );
   assert.equal(strength.value, "50.002");
+
+  document.querySelector("#khg-strength-down").click();
+  assert.equal(strength.value, "50.001");
+  document.querySelector("#khg-load-shot").click();
+  assert.equal(strength.value, "50.002");
+  assert.equal(requestedZoom, 0.35);
 
   fire.click();
 

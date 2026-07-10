@@ -35,6 +35,7 @@
   let physicsReady = false;
   let physicsError = null;
   let pendingMap = null;
+  const SAVED_SHOTS_STORAGE_KEY = "khg_trajectory_saved_shots_v1";
 
   core.ready
     .then(() => {
@@ -135,7 +136,8 @@
         #khg-shot-control-panel * { box-sizing: border-box; }
         #khg-shot-control-panel .khg-header {
           display: flex; align-items: center; justify-content: space-between; padding: 14px 15px 12px;
-          border-bottom: 1px solid rgba(255,255,255,.12);
+          position: sticky; top: 0; z-index: 2; border-bottom: 1px solid rgba(255,255,255,.12);
+          background: rgba(9,17,10,.98);
         }
         #khg-shot-control-panel .khg-title { font-size: 16px; letter-spacing: -.2px; }
         #khg-shot-control-panel .khg-path-toggle {
@@ -182,6 +184,27 @@
         #khg-shot-control-panel .khg-range-labels {
           display: flex; justify-content: space-between; margin-top: 3px; color: rgba(255,255,255,.5); font-size: 9px;
         }
+        #khg-shot-control-panel .khg-select {
+          width: 100%; padding: 8px 9px; border: 1px solid rgba(255,255,255,.18); border-radius: 9px;
+          outline: 0; background: #111a12; color: white; font: 650 11px system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-select:focus { border-color: var(--khg-accent); }
+        #khg-shot-control-panel .khg-preset-actions {
+          margin-top: 8px;
+        }
+        #khg-shot-control-panel .khg-preset-button {
+          min-height: 34px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px;
+          color: white; font: 800 11px system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-save-shot { background: rgba(176,126,255,.28); border-color: rgba(193,153,255,.52); }
+        #khg-shot-control-panel .khg-load-shot { width: 100%; background: rgba(255,255,255,.12); }
+        #khg-shot-control-panel .khg-delete-shot {
+          display: block; margin: 7px auto 0; padding: 2px 6px; border: 0; background: transparent;
+          color: rgba(255,255,255,.5); font: 650 9px system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-preset-button:hover:not(:disabled),
+        #khg-shot-control-panel .khg-delete-shot:hover:not(:disabled) { color: white; filter: brightness(1.18); }
+        #khg-shot-control-panel button:disabled { opacity: .4; cursor: not-allowed; }
         #khg-shot-control-panel .khg-angle-dial {
           position: relative; width: 126px; height: 126px; margin: 0 auto 10px; border: 2px solid #ffffff55;
           border-radius: 50%; background: radial-gradient(circle,#18351d 0 12%,#071108 13% 100%);
@@ -193,13 +216,20 @@
         #khg-shot-control-panel .khg-bearing-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
         #khg-shot-control-panel .khg-bearing-w { left: 5px; top: 50%; transform: translateY(-50%); }
         #khg-shot-control-panel .khg-fire {
-          width: 100%; margin-top: 13px; padding: 11px; border: 0; border-radius: 11px; background: #f6a21a;
+          width: 100%; padding: 11px; border: 0; border-radius: 11px; background: #f6a21a;
           color: #201000; font: 850 14px system-ui,sans-serif; letter-spacing: .5px; cursor: pointer;
           box-shadow: 0 3px 10px #0005;
         }
         #khg-shot-control-panel .khg-fire:hover { background: #ffb12b; }
         #khg-shot-control-panel .khg-status {
           margin-top: 7px; min-height: 14px; color: rgba(255,255,255,.64); text-align: center; font-size: 10px;
+        }
+        #khg-shot-control-panel .khg-footer {
+          position: sticky; bottom: 0; z-index: 2; padding: 11px 15px 10px; border-top: 1px solid rgba(255,255,255,.12);
+          background: rgba(9,17,10,.98); box-shadow: 0 -8px 16px rgba(0,0,0,.2);
+        }
+        #khg-shot-control-panel .khg-footer-actions {
+          display: grid; grid-template-columns: 94px minmax(0,1fr); gap: 8px;
         }
       </style>
       <header class="khg-header">
@@ -260,9 +290,29 @@
           <div class="khg-range-labels"><span>Wide 0.35×</span><span>Close 1×</span></div>
         </section>
 
-        <button id="khg-fire" class="khg-fire" type="button">FIRE SHOT</button>
-        <div id="khg-control-status" class="khg-status">Loading physics…</div>
+        <section class="khg-group" data-khg-control="saved" style="--khg-accent:#c199ff">
+          <div class="khg-section-heading">
+            <label class="khg-section-title" for="khg-saved-shot-select">Saved shots</label>
+            <span id="khg-saved-shot-count" class="khg-meta">0 saved</span>
+          </div>
+          <select id="khg-saved-shot-select" class="khg-select" aria-label="Saved shots">
+            <option value="">No saved shots yet</option>
+          </select>
+          <div class="khg-preset-actions">
+            <button id="khg-load-shot" class="khg-preset-button khg-load-shot" type="button" disabled>LOAD SELECTED</button>
+          </div>
+          <button id="khg-delete-shot" class="khg-delete-shot" type="button" disabled>Delete selected shot</button>
+          <p class="khg-hint" style="margin-bottom:0">Saves strength, angle, view, and starting position</p>
+        </section>
+
       </div>
+      <footer class="khg-footer">
+        <div class="khg-footer-actions">
+          <button id="khg-save-shot" class="khg-preset-button khg-save-shot" type="button">SAVE SHOT</button>
+          <button id="khg-fire" class="khg-fire" type="button">FIRE SHOT</button>
+        </div>
+        <div id="khg-control-status" class="khg-status">Loading physics…</div>
+      </footer>
     `;
     document.documentElement.appendChild(panel);
 
@@ -283,6 +333,12 @@
       angleNumber: panel.querySelector("#khg-angle-number"),
       angleDown: panel.querySelector("#khg-angle-down"),
       angleUp: panel.querySelector("#khg-angle-up"),
+      savedShots: loadSavedShots(),
+      savedShotSelect: panel.querySelector("#khg-saved-shot-select"),
+      savedShotCount: panel.querySelector("#khg-saved-shot-count"),
+      saveShot: panel.querySelector("#khg-save-shot"),
+      loadShot: panel.querySelector("#khg-load-shot"),
+      deleteShot: panel.querySelector("#khg-delete-shot"),
       fire: panel.querySelector("#khg-fire"),
       status: panel.querySelector("#khg-control-status"),
     };
@@ -326,6 +382,10 @@
     );
     controls.angleDown.addEventListener("click", () => setAngle(controls.angle - 0.1));
     controls.angleUp.addEventListener("click", () => setAngle(controls.angle + 0.1));
+    controls.savedShotSelect.addEventListener("change", updateSavedShotButtons);
+    controls.saveShot.addEventListener("click", saveCurrentShot);
+    controls.loadShot.addEventListener("click", loadSelectedShot);
+    controls.deleteShot.addEventListener("click", deleteSelectedShot);
     controls.pathToggle.addEventListener("change", () => {
       enabled = controls.pathToggle.checked;
       if (enabled) renderControlTrajectory();
@@ -365,36 +425,172 @@
     controls.zoom = [1, 0.5, 0.35].includes(storedZoom) ? storedZoom : 1;
     controls.zoomRange.value = String(controls.zoom);
     controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}× zoom`;
+    renderSavedShots();
   }
 
-  function setStrength(value) {
+  function loadSavedShots() {
+    try {
+      const parsed = JSON.parse(window.localStorage?.getItem(SAVED_SHOTS_STORAGE_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(
+          (shot) =>
+            shot &&
+            typeof shot.id === "string" &&
+            Number.isFinite(Number(shot.number)) &&
+            Number.isFinite(Number(shot.strength)) &&
+            Number.isFinite(Number(shot.angle)) &&
+            Number.isFinite(Number(shot.zoom)),
+        )
+        .slice(-100)
+        .map((shot) => ({
+          ...shot,
+          number: Number(shot.number),
+          strength: Number(shot.strength),
+          angle: Number(shot.angle),
+          zoom: Number(shot.zoom),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  function persistSavedShots() {
+    try {
+      window.localStorage?.setItem(
+        SAVED_SHOTS_STORAGE_KEY,
+        JSON.stringify(controls.savedShots),
+      );
+      return true;
+    } catch {
+      updatePanelState("Could not save shots in this browser");
+      return false;
+    }
+  }
+
+  function renderSavedShots(preferredId) {
+    if (!controls) return;
+    const select = controls.savedShotSelect;
+    const previousId = preferredId ?? select.value;
+    select.replaceChildren();
+
+    if (controls.savedShots.length === 0) {
+      const emptyOption = document.createElement("option");
+      emptyOption.value = "";
+      emptyOption.textContent = "No saved shots yet";
+      select.appendChild(emptyOption);
+    } else {
+      for (const shot of controls.savedShots) {
+        const option = document.createElement("option");
+        option.value = shot.id;
+        option.textContent = `Shot ${shot.number} · ${shot.strength.toFixed(3)}% · ${shot.angle.toFixed(2)}°`;
+        option.title = `${shot.map || "Course"} · ${shot.zoom.toFixed(2)}× zoom`;
+        select.appendChild(option);
+      }
+      const selectedId = controls.savedShots.some((shot) => shot.id === previousId)
+        ? previousId
+        : controls.savedShots.at(-1).id;
+      select.value = selectedId;
+    }
+
+    const count = controls.savedShots.length;
+    controls.savedShotCount.textContent = `${count} saved`;
+    updateSavedShotButtons();
+  }
+
+  function updateSavedShotButtons() {
+    if (!controls) return;
+    const hasSelection = controls.savedShots.some(
+      (shot) => shot.id === controls.savedShotSelect.value,
+    );
+    controls.loadShot.disabled = !hasSelection;
+    controls.deleteShot.disabled = !hasSelection;
+  }
+
+  function saveCurrentShot() {
+    const ball = ballState();
+    if (!ball || !course || !physicsReady) return;
+    const previousShots = controls.savedShots.slice();
+    const number =
+      controls.savedShots.reduce((largest, shot) => Math.max(largest, shot.number), 0) + 1;
+    const shot = {
+      id: `${Date.now().toString(36)}-${number}`,
+      number,
+      strength: controls.power,
+      angle: controls.angle,
+      zoom: controls.zoom,
+      map: lastLoadedMap || "Course",
+      worldX: ball.worldX,
+      worldY: ball.worldY,
+      createdAt: new Date().toISOString(),
+    };
+    controls.savedShots.push(shot);
+    if (controls.savedShots.length > 100) controls.savedShots.shift();
+    if (!persistSavedShots()) {
+      controls.savedShots = previousShots;
+      renderSavedShots();
+      return;
+    }
+    renderSavedShots(shot.id);
+    updatePanelState(`Saved Shot ${number}`);
+  }
+
+  function loadSelectedShot() {
+    const shot = controls.savedShots.find(
+      (candidate) => candidate.id === controls.savedShotSelect.value,
+    );
+    if (!shot) return;
+    setStrength(shot.strength, false);
+    setAngle(shot.angle, false);
+    setZoom(shot.zoom, false);
+    renderControlTrajectory();
+    updatePanelState(`Loaded Shot ${shot.number}`);
+  }
+
+  function deleteSelectedShot() {
+    const selectedId = controls.savedShotSelect.value;
+    const index = controls.savedShots.findIndex((shot) => shot.id === selectedId);
+    if (index < 0) return;
+    const previousShots = controls.savedShots.slice();
+    const [deleted] = controls.savedShots.splice(index, 1);
+    if (!persistSavedShots()) {
+      controls.savedShots = previousShots;
+      renderSavedShots(selectedId);
+      return;
+    }
+    const nextSelection = controls.savedShots[Math.min(index, controls.savedShots.length - 1)]?.id;
+    renderSavedShots(nextSelection);
+    updatePanelState(`Deleted Shot ${deleted.number}`);
+  }
+
+  function setStrength(value, shouldRender = true) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
     const clamped = Math.max(10.001, Math.min(100, parsed));
     controls.power = Math.round(clamped * 1000) / 1000;
     controls.strengthRange.value = String(controls.power);
     controls.strengthNumber.value = controls.power.toFixed(3);
-    renderControlTrajectory();
+    if (shouldRender) renderControlTrajectory();
   }
 
-  function setAngle(value) {
+  function setAngle(value, shouldRender = true) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
     controls.angle = ((parsed % 360) + 360) % 360;
     controls.angleNumber.value = controls.angle.toFixed(2);
     controls.angleDial.setAttribute("aria-valuenow", controls.angle.toFixed(2));
     controls.angleArm.style.transform = `rotate(${-controls.angle}deg)`;
-    renderControlTrajectory();
+    if (shouldRender) renderControlTrajectory();
   }
 
-  function setZoom(value) {
+  function setZoom(value, shouldRender = true) {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
     controls.zoom = Math.max(0.35, Math.min(1, parsed));
     controls.zoomRange.value = String(controls.zoom);
     controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}× zoom`;
     window.gameplayUICallbacks?.onZoomChange?.(controls.zoom);
-    renderControlTrajectory();
+    if (shouldRender) renderControlTrajectory();
   }
 
   function updatePanelState(message) {
@@ -403,6 +599,7 @@
     const readyToShoot = Boolean(physicsReady && course && ball && !physicsError);
     panel.style.display = course || pendingMap ? "block" : "none";
     controls.fire.disabled = !readyToShoot;
+    controls.saveShot.disabled = !readyToShoot;
     controls.fire.style.opacity = readyToShoot ? "1" : ".45";
     controls.fire.style.cursor = readyToShoot ? "pointer" : "not-allowed";
     controls.status.textContent = message
