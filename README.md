@@ -14,6 +14,12 @@ The preview runs the same Rapier 2D release and physics configuration as the gam
 
 Drag the ball normally. Use the bottom-left button or press **T** to toggle the preview.
 
+## Precision aiming
+
+Hold **Shift** while dragging the ball to enter precision mode. Mouse movement is reduced to 25%, giving four times finer control over launch angle and power. Release the mouse while still holding Shift to take the precision-adjusted shot.
+
+The bottom-left indicator turns amber and displays `Precision: 25% (Shift)` while the mode is active. Releasing Shift returns to normal 1:1 control immediately.
+
 ## Notes
 
 - The predictor runs locally and does not send data anywhere.

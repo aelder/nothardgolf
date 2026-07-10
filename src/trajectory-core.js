@@ -9,6 +9,7 @@ const GRAVITY = 33;
 const DEFAULT_DAMPING = 0.4;
 const RESTITUTION = 0.86;
 const FIXED_DT = 1 / 180;
+const PRECISION_SENSITIVITY = 0.25;
 const IGNORED_TILES = [153, 154, 209];
 
 const TILE_TYPES = {
@@ -603,6 +604,20 @@ function shotFromDrag({
   };
 }
 
+function precisionPointer({
+  anchorX,
+  anchorY,
+  pointerX,
+  pointerY,
+  sensitivity = PRECISION_SENSITIVITY,
+}) {
+  const scale = clamp(sensitivity, 0.01, 1);
+  return {
+    x: anchorX + (pointerX - anchorX) * scale,
+    y: anchorY + (pointerY - anchorY) * scale,
+  };
+}
+
 function simulateShot(initial, course, options = {}) {
   const duration = options.duration ?? 10;
   const sampleEvery = options.sampleEvery ?? 5;
@@ -679,11 +694,13 @@ const api = {
     DEFAULT_DAMPING,
     RESTITUTION,
     FIXED_DT,
+    PRECISION_SENSITIVITY,
     RAPIER_VERSION: "0.19.3",
   },
   createCourse,
   createMergedColliders,
   normalizeMapData,
+  precisionPointer,
   shotFromDrag,
   simulateShot,
 };

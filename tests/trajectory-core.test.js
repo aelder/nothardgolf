@@ -7,9 +7,25 @@ await globalThis.__KHGTrajectoryCore.ready;
 const {
   constants,
   createCourse,
+  precisionPointer,
   shotFromDrag,
   simulateShot,
 } = globalThis.__KHGTrajectoryCore;
+
+test("precision mode scales mouse displacement without changing its angle", () => {
+  const point = precisionPointer({
+    anchorX: 400,
+    anchorY: 300,
+    pointerX: 200,
+    pointerY: 400,
+  });
+
+  assert.deepEqual(point, { x: 350, y: 325 });
+  assert.equal(
+    Math.hypot(point.x - 400, point.y - 300),
+    Math.hypot(200, 100) * 0.25,
+  );
+});
 
 function mapWith(width, height, placements = []) {
   const data = new Array(width * height).fill(0);

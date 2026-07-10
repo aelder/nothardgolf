@@ -33,6 +33,8 @@
   let pointer = null;
   let animationFrame = 0;
   let lastLoadedMap = null;
+  let precisionHeld = false;
+  let rawPointer = null;
   let physicsReady = false;
   let physicsError = null;
   let pendingMap = null;
@@ -140,14 +142,19 @@
 
   function updateStatus() {
     if (!status) return;
-    status.textContent = !enabled
-      ? "Trajectory: OFF"
-      : physicsError
-        ? "Trajectory: physics error"
-        : course
-          ? "Trajectory: ON"
-          : "Trajectory: loading physics…";
+    status.textContent = precisionHeld
+      ? `Precision: ${Math.round(core.constants.PRECISION_SENSITIVITY * 100)}% (Shift)`
+      : !enabled
+        ? "Trajectory: OFF"
+        : physicsError
+          ? "Trajectory: physics error"
+          : course
+            ? "Trajectory: ON · hold Shift for precision"
+            : "Trajectory: loading physics…";
     status.style.opacity = enabled ? "1" : ".65";
+    status.style.background = precisionHeld
+      ? "rgba(75, 55, 5, .9)"
+      : "rgba(10, 20, 10, .78)";
     status.dataset.map = lastLoadedMap || "";
   }
 
@@ -309,18 +316,21 @@
   }
 
   function beginAim(clientX, clientY) {
-    if (!enabled || !course) return;
     const ball = ballState();
     if (!ball) return;
+    const ballCursor = (capturedGameBall || window.gameBall)?.Ball?.cursor;
+    if (ballCursor && !ballCursor.includes("hand_open")) return;
     const hitRadius = Math.max(28, 36 * (window.innerHeight / 672));
     if (Math.hypot(clientX - ball.screenX, clientY - ball.screenY) > hitRadius) return;
     aiming = true;
-    scheduleRender(clientX, clientY);
+    rawPointer = { x: clientX, y: clientY };
+    if (enabled && course) scheduleRender(clientX, clientY);
   }
 
   function endAim() {
     aiming = false;
     pointer = null;
+    rawPointer = null;
     if (animationFrame) cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     clearOverlay();
@@ -330,6 +340,65 @@
     return { x: event.clientX, y: event.clientY };
   }
 
+  function adjustedMousePoint(clientX, clientY) {
+    if (!precisionHeld) return { x: clientX, y: clientY };
+    const ball = ballState();
+    if (!ball) return { x: clientX, y: clientY };
+    return core.precisionPointer({
+      anchorX: ball.screenX,
+      anchorY: ball.screenY,
+      pointerX: clientX,
+      pointerY: clientY,
+    });
+  }
+
+  function forwardMouseEvent(type, source, point) {
+    window.dispatchEvent(
+      new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: source.button,
+        buttons: source.buttons,
+        clientX: point.x,
+        clientY: point.y,
+        screenX: source.screenX - source.clientX + point.x,
+        screenY: source.screenY - source.clientY + point.y,
+        ctrlKey: source.ctrlKey,
+        shiftKey: source.shiftKey,
+        altKey: source.altKey,
+        metaKey: source.metaKey,
+      }),
+    );
+  }
+
+  function handleMouseMove(event) {
+    if (!event.isTrusted || !aiming) return;
+    rawPointer = { x: event.clientX, y: event.clientY };
+    const point = adjustedMousePoint(event.clientX, event.clientY);
+    scheduleRender(point.x, point.y);
+    if (!precisionHeld) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    forwardMouseEvent("mousemove", event, point);
+  }
+
+  function handleMouseUp(event) {
+    if (!event.isTrusted) {
+      endAim();
+      return;
+    }
+    if (aiming && precisionHeld) {
+      const point = adjustedMousePoint(event.clientX, event.clientY);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      forwardMouseEvent("mouseup", event, point);
+      return;
+    }
+    endAim();
+  }
+
   function touchPoint(event) {
     const touch = event.touches[0] || event.changedTouches[0];
     return touch ? { x: touch.clientX, y: touch.clientY } : null;
@@ -337,15 +406,19 @@
 
   window.addEventListener(
     "mousedown",
-    (event) => beginAim(mousePoint(event).x, mousePoint(event).y),
+    (event) => {
+      if (event.button !== 0) return;
+      const point = mousePoint(event);
+      beginAim(point.x, point.y);
+    },
     true,
   );
   window.addEventListener(
     "mousemove",
-    (event) => aiming && scheduleRender(event.clientX, event.clientY),
+    handleMouseMove,
     true,
   );
-  window.addEventListener("mouseup", endAim, true);
+  window.addEventListener("mouseup", handleMouseUp, true);
   window.addEventListener(
     "touchstart",
     (event) => {
@@ -364,7 +437,11 @@
   );
   window.addEventListener("touchend", endAim, true);
   window.addEventListener("touchcancel", endAim, true);
-  window.addEventListener("blur", endAim);
+  window.addEventListener("blur", () => {
+    precisionHeld = false;
+    endAim();
+    updateStatus();
+  });
   window.addEventListener("resize", () => {
     resizeOverlay();
     endAim();
@@ -372,6 +449,14 @@
   window.addEventListener(
     "keydown",
     (event) => {
+      if (event.key === "Shift" && !precisionHeld) {
+        precisionHeld = true;
+        updateStatus();
+        if (aiming && rawPointer) {
+          const point = adjustedMousePoint(rawPointer.x, rawPointer.y);
+          scheduleRender(point.x, point.y);
+        }
+      }
       if (
         event.key.toLowerCase() === "t" &&
         !event.ctrlKey &&
@@ -384,6 +469,16 @@
         endAim();
         updateStatus();
       }
+    },
+    true,
+  );
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.key !== "Shift") return;
+      precisionHeld = false;
+      updateStatus();
+      if (aiming && rawPointer) scheduleRender(rawPointer.x, rawPointer.y);
     },
     true,
   );

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Kinda Hard Golf Trajectory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "111",
-  "description": "Shows a Rapier-accurate, radius-aware ball path while aiming in Kinda Hard Golf.",
+  "description": "Adds Rapier-accurate trajectories and hold-Shift precision aiming to Kinda Hard Golf.",
   "content_scripts": [
     {
       "matches": ["https://kindahardgolf.com/*"],
