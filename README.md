@@ -1,46 +1,86 @@
 # Kinda Hard Golf Trajectory
 
-A small Chromium add-on that draws the predicted ball path while you drag to aim on [Kinda Hard Golf](https://kindahardgolf.com/). It works in Brave, Chrome, and Edge.
+Kinda Hard Golf Trajectory is an unofficial Chromium extension for [Kinda Hard Golf](https://kindahardgolf.com/). It adds a real-time shot preview and precise controls for strength, angle, zoom, and firing.
 
-The preview runs the same Rapier 2D release and physics configuration as the game: launch power, 180 Hz fixed step, gravity, damping, the 15 px physics radius, CCD, friction, restitution, merged voxel terrain, ice, rough, water sensors, and convex slope colliders. White dashes show the ball center, the translucent tube shows the full physical diameter, yellow circles mark predicted bounces, and blue marks water entry.
+The extension recreates the game's ball and terrain physics in the browser with Rapier 2D. As you aim, it renders the predicted route directly over the course:
 
-Shot power is measured from the game's exact canvas-center aim origin, independent of subpixel camera and sprite rounding.
+- White dashes trace the center of the ball.
+- A translucent tube shows the ball's full physical diameter.
+- Yellow circles mark predicted bounces.
+- Blue markers show where the ball is expected to enter water.
+
+The simulation mirrors the game's launch power, 180 Hz fixed step, gravity, damping, ball radius, continuous collision detection, friction, restitution, and supported terrain types. Shot power is measured from the game's canvas-center aim origin so camera and sprite rounding do not affect the result.
+
+## Features
+
+- Live trajectory previews while click-drag aiming
+- Precise strength and angle inputs with fine-step controls
+- Camera zoom control that stays aligned with the predicted path
+- A **Fire** button that sends the selected values through the game's native launch controls
+- Saved shot presets containing strength, angle, zoom, map, and starting position
+- Support for the daily course, challenge and bonus courses, and custom maps
+- Local-only operation with no data sent by the extension
 
 ## Install
 
-1. Open `brave://extensions`, `chrome://extensions`, or `edge://extensions`.
-2. Turn on **Developer mode**.
-3. Click **Load unpacked**.
-4. Select the repository folder.
-5. Open or reload `https://kindahardgolf.com/`.
+This project is currently installed as an unpacked extension:
 
-Ordinary click-drag aiming still works. Press **T** or use the panel's **Path** checkbox to toggle the trajectory.
+1. Clone or download the repository.
+2. Open `brave://extensions`, `chrome://extensions`, or `edge://extensions`.
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and select the repository folder.
+5. Open or reload [Kinda Hard Golf](https://kindahardgolf.com/).
+
+Ordinary click-drag aiming continues to work. Press **T** or use the **Path** checkbox in the control panel to toggle the trajectory display.
 
 ## Shot controls
 
 The bottom-left **Shot Control** panel provides an alternative to dragging:
 
-- Set **Strength** from 10.001–100%. Hover over the percentage field and use the mouse wheel for 0.01% adjustments, or click −/+ for finer 0.001% steps. The slider and direct numeric entry remain available for larger changes.
-- Rotate the circular **Angle** control. `0°` fires right, `90°` fires up, `180°` fires left, and `270°` fires down.
-- Use the angle number field for 0.01° precision or the −/+ buttons for 0.1° adjustments.
-- Set **Zoom** from 0.35×–1×. This calls the game's own camera zoom hook, so the map and predicted path remain aligned.
-- Press **Save Shot** to store the current strength, angle, zoom, map, and starting position in the browser. Choose any saved shot and press **Load** to restore its controls and recalculate the path without firing.
-- The trajectory recalculates immediately whenever either setting changes.
-- Press **FIRE** to send those exact settings through the game's native launch controls.
+- Set **Strength** from 10.001% to 100%. Use the slider or enter a number directly; the mouse wheel adjusts by 0.01%, and the −/+ buttons adjust by 0.001%.
+- Set **Angle** with the circular control or number field. `0°` fires right, `90°` up, `180°` left, and `270°` down. The number field supports 0.01° precision, while the −/+ buttons adjust by 0.1°.
+- Set **Zoom** from 0.35× to 1× using the game's camera zoom hook.
+- Select **Save Shot** to store the current shot in browser storage. Select a saved shot and choose **Load** to restore its settings and recalculate the path without firing.
+- Select **Fire** to launch the ball with the displayed settings.
 
-## Notes
+The prediction updates immediately when a shot setting changes.
 
-- The predictor runs locally and does not send data anywhere.
-- It supports the daily map, fetched challenge/bonus maps, and custom maps opened through the game's custom-map player.
-- Birds move independently, so their future collisions are intentionally not predicted. Terrain and ball contacts use the real game physics.
-- The game can change its Rapier version, physics constants, or tile definitions. If that happens, `src/trajectory-core.js` and the pinned package version may need updating.
-- This is an unofficial visual aid. Consider the fairness rules of any leaderboard or competition before using it.
+## Development
 
-## Test
+Requirements:
+
+- Node.js
+- npm
+
+Install dependencies and run the full build and test check:
 
 ```sh
 npm install
 npm run check
 ```
 
-`npm run check` rebuilds `dist/trajectory.js` and runs the deterministic trajectory regression suite.
+Useful commands:
+
+```sh
+npm run build  # Bundle the extension into dist/trajectory.js
+npm test       # Run the deterministic physics and UI tests
+```
+
+The main implementation is split into:
+
+- `src/trajectory-core.js` — course construction, shot conversion, and physics simulation
+- `src/trajectory-overlay.js` — in-game overlay and shot-control interface
+- `src/trajectory-entry.js` — extension entry point
+- `tests/` — deterministic trajectory and control regression tests
+
+After changing the source, rebuild the bundle before reloading the unpacked extension.
+
+## Limitations
+
+- Birds move independently, so future bird collisions are not predicted.
+- Game updates may change the Rapier version, physics constants, or tile definitions. The simulator and pinned dependency may then need to be updated.
+- This is an unofficial visual aid. Check the rules of any leaderboard or competition before using it.
+
+## License
+
+See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
