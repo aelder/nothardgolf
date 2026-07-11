@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kinda Hard Golf Trajectory",
-  "version": "0.8.0",
+  "version": "0.10.1",
   "minimum_chrome_version": "111",
   "description": "Adds Rapier trajectories plus precise strength, angle, zoom, and Fire controls to Kinda Hard Golf.",
   "content_scripts": [

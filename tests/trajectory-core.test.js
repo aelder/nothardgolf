@@ -8,7 +8,11 @@ const {
   canBeginAim,
   constants,
   controlledShot,
+  createEditorMapData,
   createCourse,
+  createGroundSlopePolygons,
+  progressiveAngleSamples,
+  shotVelocityForControls,
   shotFromDrag,
   simulateShot,
 } = globalThis.__KHGTrajectoryCore;
@@ -57,6 +61,29 @@ test("shot controls preserve the game's reduced rough power", () => {
   assert.equal(controlled.pointerX, 325);
   assert.equal(controlled.pointerY, 300);
   assert.equal(controlled.power, 0.6);
+});
+
+test("map reachability samples the same launch velocity as the shot controls", () => {
+  const velocity = shotVelocityForControls({
+    strengthPercent: 50,
+    angleDegrees: 90,
+  });
+  assert.ok(Math.abs(velocity.vx) < 1e-9);
+  assert.ok(Math.abs(velocity.vy + 45 * Math.pow(0.5, 1.2)) < 1e-9);
+  assert.equal(velocity.power, 0.5);
+});
+
+test("map reachability progressively refines 360 angles into 1600 samples", () => {
+  const angles = progressiveAngleSamples(1600);
+  assert.equal(angles.length, 1600);
+  assert.deepEqual(angles.slice(0, 360), Array.from({ length: 360 }, (_, angle) => angle));
+  assert.equal(new Set(angles).size, 1600);
+  assert.ok(angles.every((angle) => angle >= 0 && angle < 360));
+  assert.ok(angles.slice(360, 720).every((angle) => angle % 1 === 0.5));
+  assert.deepEqual(
+    [...angles.slice(0, 720)].sort((left, right) => left - right),
+    Array.from({ length: 720 }, (_, index) => index / 2),
+  );
 });
 
 function mapWith(width, height, placements = []) {
@@ -139,6 +166,30 @@ test("core constants stay aligned with the inspected game build", () => {
   assert.equal(constants.DEFAULT_DAMPING, 0.4);
   assert.equal(constants.RESTITUTION, 0.86);
   assert.equal(constants.FIXED_DT, 1 / 180);
+  assert.equal(constants.BALL_RADIUS_PX, 15);
+  assert.equal(constants.BALL_VISUAL_RADIUS_PX, 18);
+});
+
+test("editor terrain uses the game's neighbor-aware ramp auto-tiles", () => {
+  const cells = new Map([
+    ["1,2", "ground"],
+    ["2,1", "ground"],
+    ["2,2", "ground"],
+    ["2,3", "ground"],
+    ["3,2", "ramp-up-ceiling"],
+  ]);
+  const map = createEditorMapData({ width: 6, height: 6, cells });
+  assert.equal(map.tiles[2 * map.width + 2], 170);
+});
+
+test("ground ramp polygons match the game's full eight-pixel thickness", () => {
+  const tilemapData = Array.from({ length: 7 }, () => Array(7).fill(0));
+  tilemapData[3][2] = 172;
+  const [polygon] = createGroundSlopePolygons(tilemapData, 7, 7);
+  assert.deepEqual(
+    polygon.vertices.map((value) => Number(value.toFixed(1))),
+    [63.9, 126.9, 95.9, 95.9, 95.9, 103.9, 63.1, 135.9],
+  );
 });
 
 test("matches the game's radius-aware Rapier floor contact", () => {
