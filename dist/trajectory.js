@@ -1,5 +1,5 @@
 (() => {
-  // node_modules/@dimforge/rapier2d-compat/rapier.mjs
+  // node_modules/.pnpm/@dimforge+rapier2d-compat@0.19.3/node_modules/@dimforge/rapier2d-compat/rapier.mjs
   var A;
   var I = new Array(128).fill(void 0);
   function g(A2) {
@@ -4539,6 +4539,7 @@
   var VOXEL_SIZE = TILE_PX / PX_PER_METER;
   var BALL_RADIUS = 0.3;
   var BALL_RADIUS_PX = BALL_RADIUS * PX_PER_METER;
+  var BALL_VISUAL_RADIUS_PX = 18;
   var GRAVITY = 33;
   var DEFAULT_DAMPING = 0.4;
   var RESTITUTION = 0.86;
@@ -4631,6 +4632,86 @@
       tilemapData.push(data.slice(y2 * width, (y2 + 1) * width));
     }
     return { width, height, data, tilemapData };
+  }
+  function isEditorBoundary(x2, y2, width, height) {
+    return x2 === 0 || x2 === width - 1 || y2 === 0 || y2 === height - 1;
+  }
+  function editorSemanticAt(cells, x2, y2, width, height) {
+    if (x2 < 0 || x2 >= width || y2 < 0 || y2 >= height) return null;
+    if (isEditorBoundary(x2, y2, width, height)) return "ground";
+    return cells.get(`${x2},${y2}`) || null;
+  }
+  function rawEditorSemanticAt(cells, x2, y2, width, height) {
+    if (x2 < 0 || x2 >= width || y2 < 0 || y2 >= height) return null;
+    return cells.get(`${x2},${y2}`) || null;
+  }
+  function editorTileIdAt(cells, x2, y2, width, height) {
+    const type = editorSemanticAt(cells, x2, y2, width, height);
+    if (!type) return 0;
+    const simpleTiles = {
+      water: 176,
+      bird: 11,
+      "checkpoint-ground": 200,
+      "checkpoint-flag": 153,
+      "finish-ground": 112,
+      "finish-flag": 154,
+      spawn: 209,
+      rough: 497,
+      "ramp-up-ground": 172,
+      "ramp-down-ground": 173
+    };
+    if (simpleTiles[type]) return simpleTiles[type];
+    if (type === "ramp-up-ceiling") {
+      const left2 = editorSemanticAt(cells, x2 - 1, y2, width, height);
+      const upperLeft = editorSemanticAt(cells, x2 - 1, y2 - 1, width, height);
+      return left2 !== null && upperLeft === null ? 273 : 169;
+    }
+    if (type === "ramp-down-ceiling") {
+      const right2 = editorSemanticAt(cells, x2 + 1, y2, width, height);
+      const upperRight = editorSemanticAt(cells, x2 + 1, y2 - 1, width, height);
+      return right2 !== null && upperRight === null ? 274 : 202;
+    }
+    if (type !== "ground") return 0;
+    const right = rawEditorSemanticAt(cells, x2 + 1, y2, width, height);
+    const left = rawEditorSemanticAt(cells, x2 - 1, y2, width, height);
+    const below = rawEditorSemanticAt(cells, x2, y2 + 1, width, height);
+    const above = rawEditorSemanticAt(cells, x2, y2 - 1, width, height);
+    const leftEmpty = left === null && !isEditorBoundary(x2 - 1, y2, width, height) && x2 !== 0;
+    const rightEmpty = right === null && !isEditorBoundary(x2 + 1, y2, width, height) && x2 !== width - 1;
+    if (above === "rough") return leftEmpty && rightEmpty ? 532 : leftEmpty ? 529 : rightEmpty ? 531 : 530;
+    if (right === "ramp-up-ceiling" && above !== null && below !== null && !leftEmpty) return 170;
+    if (above === "ramp-up-ground" && left === "ramp-up-ground" && right === "ramp-up-ceiling" && below !== null) return 240;
+    if (left === "ramp-down-ceiling" && above === "ramp-down-ground" && right === "ramp-down-ground") return 241;
+    if (left === "ramp-down-ceiling" && above !== null && below !== null && !rightEmpty) return 203;
+    const belowEmpty = below === null && !isEditorBoundary(x2, y2 + 1, width, height) && y2 !== height - 1;
+    if (above === "ramp-up-ground") {
+      if (leftEmpty && rightEmpty && belowEmpty) return 208;
+      if (leftEmpty && rightEmpty && !belowEmpty) return 271;
+      if (!leftEmpty && rightEmpty && belowEmpty) return 236;
+      if (leftEmpty && !rightEmpty && belowEmpty) return 175;
+      if (!(leftEmpty || rightEmpty || !belowEmpty)) return 302;
+      if (!(leftEmpty || !rightEmpty || belowEmpty)) return 269;
+      return leftEmpty ? 205 : 238;
+    }
+    if (above === "ramp-down-ground") {
+      if (leftEmpty && rightEmpty && belowEmpty) return 207;
+      if (leftEmpty && rightEmpty && !belowEmpty) return 272;
+      if (leftEmpty && !rightEmpty && belowEmpty) return 237;
+      if (!leftEmpty && rightEmpty && belowEmpty) return 174;
+      if (!(leftEmpty || rightEmpty || !belowEmpty)) return 303;
+      if (!(!leftEmpty || rightEmpty || belowEmpty)) return 270;
+      return right !== null ? 239 : 206;
+    }
+    return 1;
+  }
+  function createEditorMapData({ width, height, cells }) {
+    const tiles = new Array(width * height).fill(0);
+    for (let y2 = 0; y2 < height; y2 += 1) {
+      for (let x2 = 0; x2 < width; x2 += 1) {
+        tiles[y2 * width + x2] = editorTileIdAt(cells, x2, y2, width, height);
+      }
+    }
+    return { width, height, tiles };
   }
   function baseTileType(tileId) {
     return TILE_TYPES[tileId] || "solid";
@@ -4809,7 +4890,7 @@
             endX - 0.1,
             endY + 7.9,
             startX - 0.9,
-            startY + 0.1
+            startY + 7.9
           ];
         } else {
           const startX = first.x * TILE_PX;
@@ -5080,6 +5161,38 @@
       pointerY
     };
   }
+  function shotVelocityForControls({ strengthPercent, angleDegrees, inRough = false }) {
+    const strength = clamp(strengthPercent, 0, 100) / 100;
+    const angle = (angleDegrees % 360 + 360) % 360;
+    const radians = angle * Math.PI / 180;
+    const effectivePower = strength * (inRough ? 0.6 : 1);
+    const speed = 45 * Math.pow(effectivePower, 1.2);
+    return {
+      vx: Math.cos(radians) * speed,
+      vy: -Math.sin(radians) * speed,
+      power: effectivePower,
+      strengthPercent: strength * 100,
+      angleDegrees: angle
+    };
+  }
+  function progressiveAngleSamples(totalSamples = 1600) {
+    const target = Math.max(0, Math.floor(totalSamples));
+    const angles = [];
+    const append = (angle) => {
+      if (angles.length < target) angles.push(angle);
+    };
+    for (let angle = 0; angle < 360; angle += 1) append(angle);
+    for (let angle = 0; angle < 360; angle += 1) append(angle + 0.5);
+    for (let angle = 0; angle < 360; angle += 1) {
+      append(angle + 0.25);
+      append(angle + 0.75);
+    }
+    const remaining = target - angles.length;
+    for (let index = 0; index < remaining; index += 1) {
+      append(index * 360 / remaining + 0.125);
+    }
+    return angles;
+  }
   function simulateShot(initial, course, options = {}) {
     const duration = options.duration ?? 10;
     const sampleEvery = options.sampleEvery ?? 5;
@@ -5144,6 +5257,7 @@
       VOXEL_SIZE,
       BALL_RADIUS,
       BALL_RADIUS_PX,
+      BALL_VISUAL_RADIUS_PX,
       GRAVITY,
       DEFAULT_DAMPING,
       RESTITUTION,
@@ -5151,10 +5265,14 @@
       RAPIER_VERSION: "0.19.3"
     },
     createCourse,
+    createEditorMapData,
+    createGroundSlopePolygons,
     createMergedColliders,
     canBeginAim,
     controlledShot,
     normalizeMapData,
+    progressiveAngleSamples,
+    shotVelocityForControls,
     shotFromDrag,
     simulateShot
   };
@@ -5193,7 +5311,27 @@
     let physicsReady = false;
     let physicsError = null;
     let pendingMap = null;
+    let editorState = null;
+    let editorDiscoveryObserver = null;
     const SAVED_SHOTS_STORAGE_KEY = "khg_trajectory_saved_shots_v1";
+    const PANEL_POSITION_STORAGE_KEY = "khg_trajectory_panel_position_v1";
+    const PANEL_COLLAPSED_STORAGE_KEY = "khg_trajectory_panel_collapsed_v1";
+    const EDITOR_TILE_TYPES = {
+      Water: "water",
+      Ground: "ground",
+      Rough: "rough",
+      Bird: "bird",
+      "Checkpoint Ground": "checkpoint-ground",
+      "Checkpoint Flag": "checkpoint-flag",
+      "Finish Ground": "finish-ground",
+      "Finish Flag": "finish-flag",
+      "Spawn Point": "spawn",
+      "Ground Ramp Up": "ramp-up-ground",
+      "Ground Ramp Down": "ramp-down-ground",
+      "Ceiling Ramp Up": "ramp-up-ceiling",
+      "Ceiling Ramp Down": "ramp-down-ceiling",
+      "Border tile (cannot edit)": "ground"
+    };
     core.ready.then(() => {
       physicsReady = true;
       if (pendingMap) {
@@ -5201,6 +5339,7 @@
         pendingMap = null;
         acceptMapData(mapData, label);
       }
+      if (editorState) refreshEditorMap();
       updatePanelState();
     }).catch((error) => {
       physicsError = error;
@@ -5252,6 +5391,7 @@
       document.documentElement.appendChild(overlay);
       context = overlay.getContext("2d");
       createShotPanel();
+      discoverMapEditor();
       resizeOverlay();
       updatePanelState();
     }
@@ -5282,9 +5422,20 @@
         #khg-shot-control-panel .khg-header {
           display: flex; align-items: center; justify-content: space-between; padding: 14px 15px 12px;
           position: sticky; top: 0; z-index: 2; border-bottom: 1px solid rgba(255,255,255,.12);
-          background: rgba(9,17,10,.98);
+          background: rgba(9,17,10,.98); cursor: grab; touch-action: none;
         }
+        #khg-shot-control-panel .khg-header:active { cursor: grabbing; }
         #khg-shot-control-panel .khg-title { font-size: 16px; letter-spacing: -.2px; }
+        #khg-shot-control-panel .khg-header-actions { display: flex; align-items: center; gap: 6px; }
+        #khg-shot-control-panel .khg-collapse {
+          width: 30px; height: 30px; padding: 0; border: 1px solid rgba(255,255,255,.14);
+          border-radius: 999px; background: rgba(255,255,255,.08); color: white;
+          font: 800 16px/1 system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-collapse:hover { background: rgba(255,255,255,.18); }
+        #khg-shot-control-panel[data-collapsed="true"] .khg-content,
+        #khg-shot-control-panel[data-collapsed="true"] .khg-footer { display: none; }
+        #khg-shot-control-panel[data-collapsed="true"] .khg-header { border-bottom: 0; }
         #khg-shot-control-panel .khg-path-toggle {
           display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px;
           background: rgba(255,255,255,.08); font-size: 11px; cursor: pointer;
@@ -5349,6 +5500,21 @@
         }
         #khg-shot-control-panel .khg-preset-button:hover:not(:disabled),
         #khg-shot-control-panel .khg-delete-shot:hover:not(:disabled) { color: white; filter: brightness(1.18); }
+        #khg-shot-control-panel .khg-map-button {
+          width: 100%; min-height: 38px; border: 1px solid rgba(99,220,255,.5); border-radius: 9px;
+          background: rgba(60,190,230,.2); color: white; font: 800 11px system-ui,sans-serif; cursor: pointer;
+        }
+        #khg-shot-control-panel .khg-map-button:hover { background: rgba(60,190,230,.32); }
+        #khg-shot-control-panel .khg-map-button[data-placing="true"] { background: #39bddd; color: #06171b; }
+        #khg-shot-control-panel .khg-map-actions { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
+        #khg-shot-control-panel .khg-rescan-button { border-color: rgba(101,214,123,.55); background: rgba(101,214,123,.2); }
+        #khg-shot-control-panel .khg-rescan-button:hover { background: rgba(101,214,123,.32); }
+        #khg-shot-control-panel .khg-map-status { margin: 8px 0 0; color: rgba(255,255,255,.68); font-size: 10px; text-align: center; }
+        #khg-shot-control-panel .khg-editor-only { display: none; }
+        #khg-shot-control-panel[data-editor="true"] .khg-editor-only { display: block; }
+        #khg-shot-control-panel[data-editor="true"] [data-khg-control="zoom"],
+        #khg-shot-control-panel[data-editor="true"] [data-khg-control="saved"],
+        #khg-shot-control-panel[data-editor="true"] .khg-footer-actions { display: none; }
         #khg-shot-control-panel button:disabled { opacity: .4; cursor: not-allowed; }
         #khg-shot-control-panel .khg-angle-dial {
           position: relative; width: 126px; height: 126px; margin: 0 auto 10px; border: 2px solid #ffffff55;
@@ -5379,9 +5545,12 @@
       </style>
       <header class="khg-header">
         <strong class="khg-title">Shot Control</strong>
-        <label class="khg-path-toggle">
-          <input id="khg-path-enabled" type="checkbox" checked> Show path
-        </label>
+        <div class="khg-header-actions">
+          <label class="khg-path-toggle">
+            <input id="khg-path-enabled" type="checkbox" checked> Show path
+          </label>
+          <button id="khg-collapse-panel" class="khg-collapse" type="button" aria-label="Collapse shot controls" aria-expanded="true" title="Collapse controls">\u2212</button>
+        </div>
       </header>
       <div class="khg-content">
         <section class="khg-group" data-khg-control="strength" style="--khg-accent:#65d67b">
@@ -5400,6 +5569,18 @@
           <p class="khg-hint"><strong>Scroll value \xB10.01%</strong> \xB7 buttons \xB10.001%</p>
           <input id="khg-strength-range" class="khg-range" type="range" min="10.001" max="100" step="0.001" value="50" aria-label="Shot strength">
           <div class="khg-range-labels"><span>10.001% min</span><span>100% max</span></div>
+        </section>
+
+        <section class="khg-group khg-editor-only" data-khg-control="map-reachability" style="--khg-accent:#63dcff">
+          <div class="khg-section-heading">
+            <span class="khg-section-title">Map reachability</span>
+            <span class="khg-meta">360 \u2192 1,600 samples</span>
+          </div>
+          <div class="khg-map-actions">
+            <button id="khg-place-analysis-ball" class="khg-map-button" type="button">PLACE ANALYSIS BALL</button>
+            <button id="khg-rescan-analysis" class="khg-map-button khg-rescan-button" type="button">RESCAN</button>
+          </div>
+          <p id="khg-map-analysis-status" class="khg-map-status">Place the ball on the map to scan resting surfaces</p>
         </section>
 
         <section class="khg-group" data-khg-control="angle" style="--khg-accent:#ffd34d">
@@ -5465,11 +5646,16 @@
         angle: 90,
         zoom: 1,
         initialPreviewRendered: false,
+        header: panel.querySelector(".khg-header"),
+        collapse: panel.querySelector("#khg-collapse-panel"),
         pathToggle: panel.querySelector("#khg-path-enabled"),
         strengthRange: panel.querySelector("#khg-strength-range"),
         strengthNumber: panel.querySelector("#khg-strength-number"),
         strengthDown: panel.querySelector("#khg-strength-down"),
         strengthUp: panel.querySelector("#khg-strength-up"),
+        placeAnalysisBall: panel.querySelector("#khg-place-analysis-ball"),
+        rescanAnalysis: panel.querySelector("#khg-rescan-analysis"),
+        mapAnalysisStatus: panel.querySelector("#khg-map-analysis-status"),
         zoomRange: panel.querySelector("#khg-zoom-range"),
         zoomValue: panel.querySelector("#khg-zoom-value"),
         angleDial: panel.querySelector("#khg-angle-dial"),
@@ -5486,6 +5672,62 @@
         fire: panel.querySelector("#khg-fire"),
         status: panel.querySelector("#khg-control-status")
       };
+      const setCollapsed = (collapsed) => {
+        panel.dataset.collapsed = String(collapsed);
+        controls.collapse.textContent = collapsed ? "+" : "\u2212";
+        controls.collapse.setAttribute("aria-expanded", String(!collapsed));
+        controls.collapse.setAttribute(
+          "aria-label",
+          collapsed ? "Expand shot controls" : "Collapse shot controls"
+        );
+        controls.collapse.title = collapsed ? "Expand controls" : "Collapse controls";
+        window.localStorage?.setItem(PANEL_COLLAPSED_STORAGE_KEY, String(collapsed));
+      };
+      const clampPanelPosition = (left, top) => ({
+        left: Math.max(0, Math.min(left, window.innerWidth - panel.offsetWidth)),
+        top: Math.max(0, Math.min(top, window.innerHeight - panel.offsetHeight))
+      });
+      const movePanel = (left, top, persist = true) => {
+        const position = clampPanelPosition(left, top);
+        panel.style.left = `${position.left}px`;
+        panel.style.top = `${position.top}px`;
+        panel.style.bottom = "auto";
+        if (persist) {
+          window.localStorage?.setItem(PANEL_POSITION_STORAGE_KEY, JSON.stringify(position));
+        }
+      };
+      setCollapsed(window.localStorage?.getItem(PANEL_COLLAPSED_STORAGE_KEY) === "true");
+      try {
+        const savedPosition = JSON.parse(
+          window.localStorage?.getItem(PANEL_POSITION_STORAGE_KEY) || "null"
+        );
+        if (Number.isFinite(savedPosition?.left) && Number.isFinite(savedPosition?.top)) {
+          movePanel(savedPosition.left, savedPosition.top, false);
+        }
+      } catch {
+      }
+      controls.collapse.addEventListener("click", () => {
+        setCollapsed(panel.dataset.collapsed !== "true");
+        const rect = panel.getBoundingClientRect();
+        movePanel(rect.left, rect.top);
+      });
+      let panelDrag = null;
+      controls.header.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || event.target.closest("button, input, label")) return;
+        const rect = panel.getBoundingClientRect();
+        panelDrag = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+        controls.header.setPointerCapture?.(event.pointerId);
+        event.preventDefault();
+      });
+      controls.header.addEventListener("pointermove", (event) => {
+        if (!panelDrag || event.pointerId !== panelDrag.pointerId) return;
+        movePanel(event.clientX - panelDrag.offsetX, event.clientY - panelDrag.offsetY);
+      });
+      const endPanelDrag = (event) => {
+        if (panelDrag && event.pointerId === panelDrag.pointerId) panelDrag = null;
+      };
+      controls.header.addEventListener("pointerup", endPanelDrag);
+      controls.header.addEventListener("pointercancel", endPanelDrag);
       for (const eventName of [
         "mousedown",
         "mouseup",
@@ -5531,9 +5773,17 @@
       controls.saveShot.addEventListener("click", saveCurrentShot);
       controls.loadShot.addEventListener("click", loadSelectedShot);
       controls.deleteShot.addEventListener("click", deleteSelectedShot);
+      controls.placeAnalysisBall.addEventListener("click", () => {
+        if (!editorState) return;
+        setEditorPlacementMode(!editorState.placing);
+      });
+      controls.rescanAnalysis.addEventListener("click", () => startEditorReachability());
       controls.pathToggle.addEventListener("change", () => {
         enabled = controls.pathToggle.checked;
-        if (enabled) renderControlTrajectory();
+        if (editorState) {
+          editorState.reachabilityOverlay.style.display = enabled ? "block" : "none";
+          if (enabled) renderEditorControlledTrajectory();
+        } else if (enabled) renderControlTrajectory();
         else clearOverlay();
       });
       controls.fire.addEventListener("click", fireControlledShot);
@@ -5569,6 +5819,393 @@
       controls.zoomRange.value = String(controls.zoom);
       controls.zoomValue.textContent = `${controls.zoom.toFixed(2)}\xD7 zoom`;
       renderSavedShots();
+    }
+    function readEditorMap(grid) {
+      const elements = [...grid.querySelectorAll("[data-tile-coords]")];
+      let width = 0;
+      let height = 0;
+      const cells = /* @__PURE__ */ new Map();
+      for (const element of elements) {
+        const [x2, y2] = element.dataset.tileCoords.split(",").map(Number);
+        if (!Number.isInteger(x2) || !Number.isInteger(y2)) continue;
+        width = Math.max(width, x2 + 1);
+        height = Math.max(height, y2 + 1);
+        const type = EDITOR_TILE_TYPES[element.title];
+        if (type) cells.set(`${x2},${y2}`, type);
+      }
+      if (!width || !height) return null;
+      return core.createEditorMapData({ width, height, cells });
+    }
+    function setEditorPlacementMode(placing) {
+      if (!editorState) return;
+      editorState.placing = placing;
+      controls.placeAnalysisBall.dataset.placing = String(placing);
+      controls.placeAnalysisBall.textContent = placing ? "CLICK A MAP CELL\u2026" : "MOVE ANALYSIS BALL";
+      controls.mapAnalysisStatus.textContent = placing ? "Choose the ball's starting cell on the map" : editorState.ball ? "Queued reachability scan\u2026" : "Place the ball on the map to scan resting surfaces";
+    }
+    function createEditorPathCanvas(id, paths, strokeStyle, lineWidth) {
+      if (!editorState?.map || !paths?.length) return null;
+      const canvas = document.createElement("canvas");
+      canvas.id = id;
+      canvas.width = editorState.map.width * core.constants.TILE_PX;
+      canvas.height = editorState.map.height * core.constants.TILE_PX;
+      Object.assign(canvas.style, {
+        position: "absolute",
+        inset: "0",
+        width: `${canvas.width}px`,
+        height: `${canvas.height}px`
+      });
+      const canvasContext = canvas.getContext("2d");
+      canvasContext.beginPath();
+      for (const path of paths) {
+        if (path.length < 2) continue;
+        canvasContext.moveTo(path[0].x, path[0].y);
+        for (let index = 1; index < path.length; index += 1) {
+          canvasContext.lineTo(path[index].x, path[index].y);
+        }
+      }
+      canvasContext.lineWidth = lineWidth;
+      canvasContext.strokeStyle = strokeStyle;
+      canvasContext.stroke();
+      return canvas;
+    }
+    function createControlledEditorPathCanvas(path) {
+      if (!editorState?.map || path.length < 2) return null;
+      const canvas = document.createElement("canvas");
+      canvas.id = "khg-controlled-editor-path";
+      canvas.setAttribute("aria-label", "Selected shot trajectory");
+      canvas.width = editorState.map.width * core.constants.TILE_PX;
+      canvas.height = editorState.map.height * core.constants.TILE_PX;
+      Object.assign(canvas.style, {
+        position: "absolute",
+        inset: "0",
+        width: `${canvas.width}px`,
+        height: `${canvas.height}px`,
+        filter: "drop-shadow(0 0 2px rgba(0,0,0,.9))"
+      });
+      const canvasContext = canvas.getContext("2d");
+      const tracePath = () => {
+        canvasContext.beginPath();
+        canvasContext.moveTo(path[0].x, path[0].y);
+        for (let index = 1; index < path.length; index += 1) {
+          canvasContext.lineTo(path[index].x, path[index].y);
+        }
+      };
+      const radius = core.constants.BALL_RADIUS_PX;
+      canvasContext.save();
+      canvasContext.lineCap = "round";
+      canvasContext.lineJoin = "round";
+      canvasContext.setLineDash([]);
+      canvasContext.lineWidth = radius * 2;
+      canvasContext.strokeStyle = "rgba(255,255,255,.12)";
+      tracePath();
+      canvasContext.stroke();
+      canvasContext.setLineDash([5, 8]);
+      canvasContext.lineWidth = 5;
+      canvasContext.strokeStyle = "rgba(0,0,0,.42)";
+      tracePath();
+      canvasContext.stroke();
+      canvasContext.lineWidth = 2.5;
+      canvasContext.strokeStyle = "rgba(255,255,255,.95)";
+      tracePath();
+      canvasContext.stroke();
+      canvasContext.setLineDash([]);
+      for (const point of path) {
+        if (!point.bounce && !point.water) continue;
+        canvasContext.beginPath();
+        canvasContext.arc(point.x, point.y, radius, 0, Math.PI * 2);
+        canvasContext.fillStyle = point.water ? "rgba(85,207,255,.22)" : "rgba(255,211,77,.18)";
+        canvasContext.fill();
+        canvasContext.lineWidth = 2;
+        canvasContext.strokeStyle = point.water ? "#55cfff" : "#ffd34d";
+        canvasContext.stroke();
+      }
+      const end = path[path.length - 1];
+      canvasContext.beginPath();
+      canvasContext.arc(end.x, end.y, radius, 0, Math.PI * 2);
+      canvasContext.fillStyle = "rgba(255,255,255,.25)";
+      canvasContext.fill();
+      canvasContext.lineWidth = 2;
+      canvasContext.strokeStyle = "rgba(255,255,255,.9)";
+      canvasContext.stroke();
+      canvasContext.restore();
+      return canvas;
+    }
+    function renderEditorReachability() {
+      if (!editorState) return;
+      const { reachabilityOverlay, ball, surfaceHits, ballisticPaths } = editorState;
+      reachabilityOverlay.replaceChildren();
+      if (editorState.map && ballisticPaths?.length) {
+        const pathsCanvas = document.createElement("canvas");
+        pathsCanvas.id = "khg-ballistic-paths";
+        pathsCanvas.setAttribute("aria-label", "Ballistic paths sampled every half degree");
+        pathsCanvas.width = editorState.map.width * core.constants.TILE_PX;
+        pathsCanvas.height = editorState.map.height * core.constants.TILE_PX;
+        Object.assign(pathsCanvas.style, {
+          position: "absolute",
+          inset: "0",
+          width: `${pathsCanvas.width}px`,
+          height: `${pathsCanvas.height}px`
+        });
+        const pathsContext = pathsCanvas.getContext("2d");
+        pathsContext.beginPath();
+        for (const path of ballisticPaths) {
+          if (path.length < 2) continue;
+          pathsContext.moveTo(path[0].x, path[0].y);
+          for (let index = 1; index < path.length; index += 1) {
+            pathsContext.lineTo(path[index].x, path[index].y);
+          }
+        }
+        pathsContext.lineWidth = 1;
+        pathsContext.strokeStyle = "rgba(99,220,255,.13)";
+        pathsContext.stroke();
+        reachabilityOverlay.appendChild(pathsCanvas);
+      }
+      for (const [key, hits] of surfaceHits || []) {
+        const [x2, y2] = key.split(",").map(Number);
+        const marker = document.createElement("div");
+        const sampleScale = Math.max(1, (editorState.completedSamples || 360) / 360);
+        const alpha = Math.min(0.62, 0.2 + hits / sampleScale / 35);
+        Object.assign(marker.style, {
+          position: "absolute",
+          left: `${x2 * core.constants.TILE_PX}px`,
+          top: `${y2 * core.constants.TILE_PX}px`,
+          width: `${core.constants.TILE_PX}px`,
+          height: `${core.constants.TILE_PX}px`,
+          background: `rgba(99,220,255,${alpha})`,
+          borderTop: "5px solid rgba(215,250,255,.95)",
+          boxShadow: "inset 0 0 8px rgba(31,155,190,.8)"
+        });
+        marker.title = `${hits} of ${editorState.completedSamples || 0} sampled paths can rest here`;
+        reachabilityOverlay.appendChild(marker);
+      }
+      if (editorState.controlledPath?.length) {
+        const controlledCanvas = createControlledEditorPathCanvas(editorState.controlledPath);
+        reachabilityOverlay.appendChild(controlledCanvas);
+      }
+      if (ball) {
+        const marker = document.createElement("div");
+        Object.assign(marker.style, {
+          position: "absolute",
+          left: `${ball.x - core.constants.BALL_VISUAL_RADIUS_PX}px`,
+          top: `${ball.y - core.constants.BALL_VISUAL_RADIUS_PX}px`,
+          width: `${core.constants.BALL_VISUAL_RADIUS_PX * 2}px`,
+          height: `${core.constants.BALL_VISUAL_RADIUS_PX * 2}px`,
+          borderRadius: "50%",
+          background: "white",
+          border: "3px solid #39bddd",
+          boxShadow: "0 0 0 4px rgba(57,189,221,.28), 0 2px 8px rgba(0,0,0,.6)"
+        });
+        reachabilityOverlay.appendChild(marker);
+      }
+    }
+    function renderEditorControlledTrajectory() {
+      if (!editorState?.ball || !editorState.course || !physicsReady) return;
+      const velocity = core.shotVelocityForControls({
+        strengthPercent: controls.power,
+        angleDegrees: controls.angle,
+        inRough: editorState.course.isRoughAtWorld(editorState.ball.x, editorState.ball.y)
+      });
+      const result = core.simulateShot(
+        { ...editorState.ball, vx: velocity.vx, vy: velocity.vy },
+        editorState.course,
+        { duration: 15, sampleEvery: 5 }
+      );
+      editorState.controlledPath = result.points;
+      renderEditorReachability();
+      const suffix = editorState.scanStaleReason ? ` \xB7 ${editorState.scanStaleReason}` : "";
+      controls.mapAnalysisStatus.textContent = `Preview \xB7 ${controls.power.toFixed(3)}% \xB7 ${controls.angle.toFixed(2)}\xB0 \xB7 ${result.reason}${suffix}`;
+    }
+    function markEditorAnalysisStale(message) {
+      if (!editorState) return;
+      editorState.scanGeneration += 1;
+      window.clearTimeout(editorState.scanTimer);
+      editorState.scanning = false;
+      editorState.scanStaleReason = message;
+      if (editorState.ball) controls.mapAnalysisStatus.textContent = message;
+    }
+    function startEditorReachability(delay = 0) {
+      if (!editorState) return;
+      editorState.scanGeneration += 1;
+      window.clearTimeout(editorState.scanTimer);
+      if (!editorState.ball || !editorState.course || !physicsReady) {
+        controls.mapAnalysisStatus.textContent = "Place the ball before rescanning";
+        renderEditorReachability();
+        return;
+      }
+      const generation = editorState.scanGeneration;
+      editorState.surfaceHits = /* @__PURE__ */ new Map();
+      editorState.ballisticPaths = [];
+      editorState.completedSamples = 0;
+      editorState.scanning = true;
+      editorState.scanStaleReason = null;
+      renderEditorReachability();
+      controls.mapAnalysisStatus.textContent = "Queued 360-sample preview\u2026";
+      editorState.scanTimer = window.setTimeout(() => {
+        const hits = /* @__PURE__ */ new Map();
+        const angles = core.progressiveAngleSamples(1600);
+        let sampleIndex = 0;
+        controls.mapAnalysisStatus.textContent = "Building 360-sample preview\u2026";
+        const scanChunk = () => {
+          if (!editorState || generation !== editorState.scanGeneration) return;
+          const endIndex = Math.min(angles.length, sampleIndex + 12);
+          for (; sampleIndex < endIndex; sampleIndex += 1) {
+            const velocity = core.shotVelocityForControls({
+              strengthPercent: controls.power,
+              angleDegrees: angles[sampleIndex],
+              inRough: editorState.course.isRoughAtWorld(
+                editorState.ball.x,
+                editorState.ball.y
+              )
+            });
+            const result = core.simulateShot(
+              { ...editorState.ball, vx: velocity.vx, vy: velocity.vy },
+              editorState.course,
+              { duration: 15, sampleEvery: 30 }
+            );
+            if (sampleIndex < 720) editorState.ballisticPaths.push(result.points);
+            if (result.reason !== "stopped") continue;
+            const resting = result.points[result.points.length - 1];
+            const x2 = Math.floor(resting.x / core.constants.TILE_PX);
+            const y2 = Math.floor(
+              (resting.y + core.constants.BALL_RADIUS_PX + 2) / core.constants.TILE_PX
+            );
+            if (x2 < 0 || y2 < 0 || x2 >= editorState.map.width || y2 >= editorState.map.height) {
+              continue;
+            }
+            const key = `${x2},${y2}`;
+            hits.set(key, (hits.get(key) || 0) + 1);
+          }
+          const shouldRender = sampleIndex === 360 || sampleIndex === angles.length || sampleIndex > 360 && sampleIndex % 48 === 0;
+          if (shouldRender) {
+            editorState.surfaceHits = new Map(hits);
+            editorState.completedSamples = sampleIndex;
+            renderEditorReachability();
+          }
+          if (sampleIndex < 360) {
+            controls.mapAnalysisStatus.textContent = `Building preview\u2026 ${sampleIndex}/360 samples`;
+          } else if (sampleIndex < 720) {
+            controls.mapAnalysisStatus.textContent = `Adding half-degree paths\u2026 ${sampleIndex}/720`;
+          } else if (sampleIndex < angles.length) {
+            controls.mapAnalysisStatus.textContent = `Refining surfaces\u2026 ${sampleIndex}/${angles.length} samples \xB7 720 paths`;
+          }
+          if (sampleIndex < angles.length) {
+            window.setTimeout(scanChunk, 0);
+            return;
+          }
+          editorState.surfaceHits = hits;
+          editorState.completedSamples = angles.length;
+          editorState.scanning = false;
+          renderEditorReachability();
+          controls.mapAnalysisStatus.textContent = `${hits.size} reachable resting surface${hits.size === 1 ? "" : "s"} \xB7 720 half-degree paths \xB7 ${angles.length} samples`;
+        };
+        scanChunk();
+      }, delay);
+    }
+    function refreshEditorMap() {
+      if (!editorState || !physicsReady) return;
+      const map = readEditorMap(editorState.grid);
+      if (!map) return;
+      try {
+        const mapChanged = Boolean(editorState.map);
+        editorState.map = map;
+        editorState.course = core.createCourse(map);
+        course = editorState.course;
+        lastLoadedMap = "map-editor";
+        if (mapChanged) markEditorAnalysisStale("Map changed \u2014 press Rescan");
+        updatePanelState();
+        if (editorState.ball) renderEditorControlledTrajectory();
+      } catch (error) {
+        controls.mapAnalysisStatus.textContent = "Could not read the current editor terrain";
+        console.debug("[KHG Trajectory] Could not analyze editor map", error);
+      }
+    }
+    function initializeMapEditor() {
+      if (editorState?.grid?.isConnected) return;
+      const tile = document.querySelector("[data-tile-coords]");
+      const grid = tile?.parentElement;
+      if (!grid || grid.querySelectorAll("[data-tile-coords]").length < 4) return;
+      const reachabilityOverlay = document.createElement("div");
+      reachabilityOverlay.id = "khg-map-reachability-overlay";
+      Object.assign(reachabilityOverlay.style, {
+        position: "absolute",
+        inset: "0",
+        zIndex: "5",
+        pointerEvents: "none",
+        overflow: "hidden"
+      });
+      grid.appendChild(reachabilityOverlay);
+      editorState = {
+        grid,
+        reachabilityOverlay,
+        map: null,
+        course: null,
+        ball: null,
+        surfaceHits: /* @__PURE__ */ new Map(),
+        ballisticPaths: [],
+        controlledPath: [],
+        completedSamples: 0,
+        scanning: false,
+        scanStaleReason: null,
+        placing: false,
+        suppressUntil: 0,
+        mapTimer: 0,
+        scanTimer: 0,
+        scanGeneration: 0,
+        observer: null
+      };
+      panel.dataset.editor = "true";
+      const handlePlacement = (event) => {
+        const tileElement = event.target.closest?.("[data-tile-coords]");
+        if (!tileElement || !grid.contains(tileElement)) return;
+        if (!editorState.placing && Date.now() > editorState.suppressUntil) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!editorState.placing) return;
+        const [x2, y2] = tileElement.dataset.tileCoords.split(",").map(Number);
+        editorState.ball = {
+          x: (x2 + 0.5) * core.constants.TILE_PX,
+          y: (y2 + 0.5) * core.constants.TILE_PX
+        };
+        editorState.surfaceHits = /* @__PURE__ */ new Map();
+        editorState.ballisticPaths = [];
+        editorState.controlledPath = [];
+        editorState.scanStaleReason = "Press Rescan for reachability";
+        editorState.suppressUntil = Date.now() + 500;
+        setEditorPlacementMode(false);
+        updatePanelState();
+        renderEditorControlledTrajectory();
+      };
+      grid.addEventListener("pointerdown", handlePlacement, true);
+      grid.addEventListener("mousedown", handlePlacement, true);
+      grid.addEventListener("click", handlePlacement, true);
+      editorState.observer = new window.MutationObserver((mutations) => {
+        const changed = mutations.some(
+          (mutation) => mutation.target !== reachabilityOverlay && !reachabilityOverlay.contains(mutation.target) && ![...mutation.addedNodes].every((node) => node === reachabilityOverlay)
+        );
+        if (!changed) return;
+        window.clearTimeout(editorState.mapTimer);
+        editorState.mapTimer = window.setTimeout(refreshEditorMap, 100);
+      });
+      editorState.observer.observe(grid, {
+        attributes: true,
+        attributeFilter: ["title"],
+        childList: true,
+        subtree: true
+      });
+      refreshEditorMap();
+      updatePanelState();
+    }
+    function discoverMapEditor() {
+      if (editorState && !editorState.grid.isConnected) {
+        editorState.observer?.disconnect();
+        window.clearTimeout(editorState.mapTimer);
+        window.clearTimeout(editorState.scanTimer);
+        editorState.scanGeneration += 1;
+        editorState = null;
+        if (panel) panel.dataset.editor = "false";
+      }
+      initializeMapEditor();
     }
     function loadSavedShots() {
       try {
@@ -5691,7 +6328,12 @@
       controls.power = Math.round(clamped * 1e3) / 1e3;
       controls.strengthRange.value = String(controls.power);
       controls.strengthNumber.value = controls.power.toFixed(3);
-      if (shouldRender) renderControlTrajectory();
+      if (shouldRender) {
+        if (editorState) {
+          markEditorAnalysisStale("Power changed \u2014 press Rescan");
+          renderEditorControlledTrajectory();
+        } else renderControlTrajectory();
+      }
     }
     function setAngle(value, shouldRender = true) {
       const parsed = Number(value);
@@ -5700,7 +6342,12 @@
       controls.angleNumber.value = controls.angle.toFixed(2);
       controls.angleDial.setAttribute("aria-valuenow", controls.angle.toFixed(2));
       controls.angleArm.style.transform = `rotate(${-controls.angle}deg)`;
-      if (shouldRender) renderControlTrajectory();
+      if (shouldRender) {
+        if (editorState) {
+          markEditorAnalysisStale("Angle changed \u2014 press Rescan");
+          renderEditorControlledTrajectory();
+        } else renderControlTrajectory();
+      }
     }
     function setZoom(value, shouldRender = true) {
       const parsed = Number(value);
@@ -5715,12 +6362,13 @@
       if (!controls) return;
       const ball = ballState();
       const readyToShoot = Boolean(physicsReady && course && ball && !physicsError);
-      panel.style.display = course || pendingMap ? "block" : "none";
+      panel.style.display = course || pendingMap || editorState ? "block" : "none";
       controls.fire.disabled = !readyToShoot;
       controls.saveShot.disabled = !readyToShoot;
+      controls.rescanAnalysis.disabled = Boolean(editorState && !editorState.ball);
       controls.fire.style.opacity = readyToShoot ? "1" : ".45";
       controls.fire.style.cursor = readyToShoot ? "pointer" : "not-allowed";
-      controls.status.textContent = message ? message : physicsError ? "Physics failed to initialize" : readyToShoot ? `${controls.power.toFixed(3)}% \xB7 ${controls.angle.toFixed(2)}\xB0` : "Loading game state\u2026";
+      controls.status.textContent = editorState ? editorState.ball ? `${controls.power.toFixed(3)}% power \xB7 live map analysis` : "Map editor ready" : message ? message : physicsError ? "Physics failed to initialize" : readyToShoot ? `${controls.power.toFixed(3)}% \xB7 ${controls.angle.toFixed(2)}\xB0` : "Loading game state\u2026";
       controls.status.dataset.map = lastLoadedMap || "";
       if (readyToShoot && !controls.initialPreviewRendered) {
         controls.initialPreviewRendered = true;
@@ -6001,6 +6649,14 @@
     window.addEventListener("resize", () => {
       resizeOverlay();
       endAim();
+      if (panel?.style.top) {
+        const rect = panel.getBoundingClientRect();
+        const left = Math.max(0, Math.min(rect.left, window.innerWidth - panel.offsetWidth));
+        const top = Math.max(0, Math.min(rect.top, window.innerHeight - panel.offsetHeight));
+        panel.style.left = `${left}px`;
+        panel.style.top = `${top}px`;
+        window.localStorage?.setItem(PANEL_POSITION_STORAGE_KEY, JSON.stringify({ left, top }));
+      }
       if (controls) controls.initialPreviewRendered = false;
       updatePanelState();
     });
@@ -6040,9 +6696,18 @@
     }
     function boot() {
       createUi();
+      discoverMapEditor();
+      if (!editorDiscoveryObserver && document.documentElement) {
+        editorDiscoveryObserver = new window.MutationObserver(discoverMapEditor);
+        editorDiscoveryObserver.observe(document.documentElement, {
+          childList: true,
+          subtree: true
+        });
+      }
       loadInitialMap();
       const timer = window.setInterval(() => {
         createUi();
+        discoverMapEditor();
         if (!course) loadInitialMap();
         const wrappedNow = wrapCustomMapPlayer();
         updatePanelState();

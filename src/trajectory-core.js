@@ -5,6 +5,7 @@ const PX_PER_METER = 50;
 const VOXEL_SIZE = TILE_PX / PX_PER_METER;
 const BALL_RADIUS = 0.3;
 const BALL_RADIUS_PX = BALL_RADIUS * PX_PER_METER;
+const BALL_VISUAL_RADIUS_PX = 18;
 const GRAVITY = 33;
 const DEFAULT_DAMPING = 0.4;
 const RESTITUTION = 0.86;
@@ -92,6 +93,94 @@ function normalizeMapData(mapData) {
     tilemapData.push(data.slice(y * width, (y + 1) * width));
   }
   return { width, height, data, tilemapData };
+}
+
+function isEditorBoundary(x, y, width, height) {
+  return x === 0 || x === width - 1 || y === 0 || y === height - 1;
+}
+
+function editorSemanticAt(cells, x, y, width, height) {
+  if (x < 0 || x >= width || y < 0 || y >= height) return null;
+  if (isEditorBoundary(x, y, width, height)) return "ground";
+  return cells.get(`${x},${y}`) || null;
+}
+
+function rawEditorSemanticAt(cells, x, y, width, height) {
+  if (x < 0 || x >= width || y < 0 || y >= height) return null;
+  return cells.get(`${x},${y}`) || null;
+}
+
+function editorTileIdAt(cells, x, y, width, height) {
+  const type = editorSemanticAt(cells, x, y, width, height);
+  if (!type) return 0;
+  const simpleTiles = {
+    water: 176,
+    bird: 11,
+    "checkpoint-ground": 200,
+    "checkpoint-flag": 153,
+    "finish-ground": 112,
+    "finish-flag": 154,
+    spawn: 209,
+    rough: 497,
+    "ramp-up-ground": 172,
+    "ramp-down-ground": 173,
+  };
+  if (simpleTiles[type]) return simpleTiles[type];
+  if (type === "ramp-up-ceiling") {
+    const left = editorSemanticAt(cells, x - 1, y, width, height);
+    const upperLeft = editorSemanticAt(cells, x - 1, y - 1, width, height);
+    return left !== null && upperLeft === null ? 273 : 169;
+  }
+  if (type === "ramp-down-ceiling") {
+    const right = editorSemanticAt(cells, x + 1, y, width, height);
+    const upperRight = editorSemanticAt(cells, x + 1, y - 1, width, height);
+    return right !== null && upperRight === null ? 274 : 202;
+  }
+  if (type !== "ground") return 0;
+
+  const right = rawEditorSemanticAt(cells, x + 1, y, width, height);
+  const left = rawEditorSemanticAt(cells, x - 1, y, width, height);
+  const below = rawEditorSemanticAt(cells, x, y + 1, width, height);
+  const above = rawEditorSemanticAt(cells, x, y - 1, width, height);
+  const leftEmpty = left === null && !isEditorBoundary(x - 1, y, width, height) && x !== 0;
+  const rightEmpty = right === null && !isEditorBoundary(x + 1, y, width, height) && x !== width - 1;
+
+  if (above === "rough") return leftEmpty && rightEmpty ? 532 : leftEmpty ? 529 : rightEmpty ? 531 : 530;
+  if (right === "ramp-up-ceiling" && above !== null && below !== null && !leftEmpty) return 170;
+  if (above === "ramp-up-ground" && left === "ramp-up-ground" && right === "ramp-up-ceiling" && below !== null) return 240;
+  if (left === "ramp-down-ceiling" && above === "ramp-down-ground" && right === "ramp-down-ground") return 241;
+  if (left === "ramp-down-ceiling" && above !== null && below !== null && !rightEmpty) return 203;
+
+  const belowEmpty = below === null && !isEditorBoundary(x, y + 1, width, height) && y !== height - 1;
+  if (above === "ramp-up-ground") {
+    if (leftEmpty && rightEmpty && belowEmpty) return 208;
+    if (leftEmpty && rightEmpty && !belowEmpty) return 271;
+    if (!leftEmpty && rightEmpty && belowEmpty) return 236;
+    if (leftEmpty && !rightEmpty && belowEmpty) return 175;
+    if (!(leftEmpty || rightEmpty || !belowEmpty)) return 302;
+    if (!(leftEmpty || !rightEmpty || belowEmpty)) return 269;
+    return leftEmpty ? 205 : 238;
+  }
+  if (above === "ramp-down-ground") {
+    if (leftEmpty && rightEmpty && belowEmpty) return 207;
+    if (leftEmpty && rightEmpty && !belowEmpty) return 272;
+    if (leftEmpty && !rightEmpty && belowEmpty) return 237;
+    if (!leftEmpty && rightEmpty && belowEmpty) return 174;
+    if (!(leftEmpty || rightEmpty || !belowEmpty)) return 303;
+    if (!(!leftEmpty || rightEmpty || belowEmpty)) return 270;
+    return right !== null ? 239 : 206;
+  }
+  return 1;
+}
+
+function createEditorMapData({ width, height, cells }) {
+  const tiles = new Array(width * height).fill(0);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      tiles[y * width + x] = editorTileIdAt(cells, x, y, width, height);
+    }
+  }
+  return { width, height, tiles };
 }
 
 function baseTileType(tileId) {
@@ -321,7 +410,7 @@ function createGroundSlopePolygons(tilemapData, width, height) {
           endX - 0.1,
           endY + 7.9,
           startX - 0.9,
-          startY + 0.1,
+          startY + 7.9,
         ];
       } else {
         const startX = first.x * TILE_PX;
@@ -642,6 +731,42 @@ function controlledShot({
   };
 }
 
+function shotVelocityForControls({ strengthPercent, angleDegrees, inRough = false }) {
+  const strength = clamp(strengthPercent, 0, 100) / 100;
+  const angle = ((angleDegrees % 360) + 360) % 360;
+  const radians = (angle * Math.PI) / 180;
+  const effectivePower = strength * (inRough ? 0.6 : 1);
+  const speed = 45 * Math.pow(effectivePower, 1.2);
+  return {
+    vx: Math.cos(radians) * speed,
+    vy: -Math.sin(radians) * speed,
+    power: effectivePower,
+    strengthPercent: strength * 100,
+    angleDegrees: angle,
+  };
+}
+
+function progressiveAngleSamples(totalSamples = 1600) {
+  const target = Math.max(0, Math.floor(totalSamples));
+  const angles = [];
+  const append = (angle) => {
+    if (angles.length < target) angles.push(angle);
+  };
+
+  for (let angle = 0; angle < 360; angle += 1) append(angle);
+  for (let angle = 0; angle < 360; angle += 1) append(angle + 0.5);
+  for (let angle = 0; angle < 360; angle += 1) {
+    append(angle + 0.25);
+    append(angle + 0.75);
+  }
+
+  const remaining = target - angles.length;
+  for (let index = 0; index < remaining; index += 1) {
+    append((index * 360) / remaining + 0.125);
+  }
+  return angles;
+}
+
 function simulateShot(initial, course, options = {}) {
   const duration = options.duration ?? 10;
   const sampleEvery = options.sampleEvery ?? 5;
@@ -714,6 +839,7 @@ const api = {
     VOXEL_SIZE,
     BALL_RADIUS,
     BALL_RADIUS_PX,
+    BALL_VISUAL_RADIUS_PX,
     GRAVITY,
     DEFAULT_DAMPING,
     RESTITUTION,
@@ -721,10 +847,14 @@ const api = {
     RAPIER_VERSION: "0.19.3",
   },
   createCourse,
+  createEditorMapData,
+  createGroundSlopePolygons,
   createMergedColliders,
   canBeginAim,
   controlledShot,
   normalizeMapData,
+  progressiveAngleSamples,
+  shotVelocityForControls,
   shotFromDrag,
   simulateShot,
 };

@@ -112,8 +112,20 @@ test("Fire preserves exact strength when the rendered ball is offset from the ga
     [...document.querySelectorAll("[data-khg-control]")].map(
       (section) => section.dataset.khgControl,
     ),
-    ["strength", "angle", "zoom", "saved"],
+    ["strength", "map-reachability", "angle", "zoom", "saved"],
   );
+
+  const panel = document.querySelector("#khg-shot-control-panel");
+  const collapse = document.querySelector("#khg-collapse-panel");
+  collapse.click();
+  assert.equal(panel.dataset.collapsed, "true");
+  assert.equal(collapse.getAttribute("aria-expanded"), "false");
+  assert.equal(
+    browserWindow.localStorage.getItem("khg_trajectory_panel_collapsed_v1"),
+    "true",
+  );
+  collapse.click();
+  assert.equal(panel.dataset.collapsed, "false");
 
   const zoom = document.querySelector("#khg-zoom-range");
   zoom.value = "0.35";

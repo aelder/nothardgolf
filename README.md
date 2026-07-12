@@ -18,6 +18,7 @@ The simulation mirrors the game's launch power, 180 Hz fixed step, gravity, damp
 - Camera zoom control that stays aligned with the predicted path
 - A **Fire** button that sends the selected values through the game's native launch controls
 - Saved shot presets containing strength, angle, zoom, map, and starting position
+- Live map-editor reachability analysis across all 360 launch angles
 - Support for the daily course, challenge and bonus courses, and custom maps
 - Local-only operation with no data sent by the extension
 
@@ -44,6 +45,20 @@ The bottom-left **Shot Control** panel provides an alternative to dragging:
 - Select **Fire** to launch the ball with the displayed settings.
 
 The prediction updates immediately when a shot setting changes.
+
+## Map editor reachability
+
+While the map editor is open, the Shot Control panel switches to map-analysis mode:
+
+1. Select **Place Analysis Ball**, then choose a cell in the editor.
+2. Use the normal **Strength** and **Angle** controls to preview one selected shot with the gameplay-style dashed line, full-ball tube, bounce ghosts, water ghosts, and final resting ghost.
+3. Select **Rescan** when you want a full reachability analysis.
+4. Cyan scan paths appear at 1° intervals, then fill in to every 0.5° (720 visible paths).
+5. Surface fills progressively refine to 1,600 total samples.
+
+Placing or moving the analysis ball does not start a reachability scan. Strength, angle, and terrain changes update the selected-shot preview while marking existing scan results as stale. Brighter fills indicate that more sampled angles reach that surface.
+
+Editor analysis uses the game's current 15 px Rapier collision radius, 18 px visual ball radius, launch curve, fixed timestep, damping, restitution, friction, gravity, sensors, and neighbor-aware ramp auto-tiling.
 
 ## Development
 
